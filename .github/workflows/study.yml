@@ -1,7 +1,7 @@
 name: Study ARM64
 on:
   push:
-    paths: ['store/apps/study/**', '.github/workflows/study.yml']
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,43 +9,39 @@ jobs:
   preview:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            store/apps/study
-            store/apps/randomizer
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - uses: actions/cache@v5
         id: voice
         with:
-          path: store/apps/study/out/zh
-          key: mandarin-${{ hashFiles('store/apps/study/mandarin.py', 'store/apps/study/dialogue.tsv', 'store/apps/study/make-zh.sh') }}
+          path: out/zh
+          key: mandarin-${{ hashFiles('mandarin.py', 'dialogue.tsv', 'make-zh.sh') }}
       - if: steps.voice.outputs.cache-hit != 'true'
-        run: sh store/apps/study/make-zh.sh
+        run: sh make-zh.sh
       - uses: actions/cache/restore@v5
         id: tones
         with:
-          path: store/apps/study/out/tones
-          key: tones-${{ hashFiles('store/apps/study/tone_audio.py', 'store/apps/study/tone.sh', 'store/apps/study/cc-cedict.txt.gz') }}
+          path: out/tones
+          key: tones-${{ hashFiles('tone_audio.py', 'tone.sh', 'cc-cedict.txt.gz') }}
       - if: steps.tones.outputs.cache-hit != 'true'
-        run: sh store/apps/study/tone.sh
+        run: sh tone.sh
       - if: steps.tones.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: store/apps/study/out/tones
+          path: out/tones
           key: ${{ steps.tones.outputs.cache-primary-key }}
       - run: sudo apt-get update -qq && sudo apt-get install -y g++-aarch64-linux-gnu qemu-user python3-pil fonts-noto-cjk imagemagick libasound2-dev fonts-dejavu-core
-      - run: PATH=/usr/bin:$PATH sh store/apps/study/build.sh
-      - uses: actions/upload-artifact@v4
+      - run: PATH=/usr/bin:$PATH sh build.sh
+      - uses: actions/upload-artifact@v6
         with:
           name: study-preview
           path: |
-            store/apps/study/out/preview/*.png
-            store/apps/study/out/preview/*.wav
-      - run: cd store/apps/study/out/package && zip -qr ../banana-study.zip .
-      - uses: actions/upload-artifact@v4
+            out/preview/*.png
+            out/preview/*.wav
+      - run: cd out/package && zip -qr ../banana-study.zip .
+      - uses: actions/upload-artifact@v6
         with:
           name: study-arm64
-          path: store/apps/study/out/banana-study.zip
+          path: out/banana-study.zip

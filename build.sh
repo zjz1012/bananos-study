@@ -27,7 +27,7 @@ fetch radicals.txt 4a96507f4644bbbb11b423edb436e05cee84dadd57413e7571b5af6732147
 python3 hanzi.py
 python3 bake.py
 touch "$app/Study.app"
-cp Hanzi-NOTICE Unicode-LICENSE Arphic-LICENSE HSK-LICENSE CC-CEDICT-LICENSE Mandarin-NOTICE systems.conf.example README.md ../../../LICENSE ECDICT-LICENSE out/package/
+cp Hanzi-NOTICE Unicode-LICENSE Arphic-LICENSE HSK-LICENSE CC-CEDICT-LICENSE Mandarin-NOTICE systems.conf.example README.md LICENSE assets/Pixelify-OFL.txt ECDICT-LICENSE out/package/
 cp out/usr/share/doc/flite1-dev/copyright out/package/Flite-LICENSE
 cp /usr/share/doc/fonts-noto-cjk/copyright out/package/Noto-LICENSE
 cp /usr/share/doc/fonts-dejavu-core/copyright out/package/DejaVu-LICENSE

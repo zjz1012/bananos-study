@@ -35,7 +35,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #endif
-#include "../randomizer/randomizer-font.h"
+#include "assets/randomizer-font.h"
 
 static bool gLight = false;	// the menu's theme: false dark, true light
 
