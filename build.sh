@@ -25,10 +25,10 @@ fetch moe.xz 5cc4ec0efd7e549621edf9b46d261989230c1729d9dc2c8e2056f4b21c8a93da ht
 fetch uni.zip b8f000df69de7828d21326a2ffea462b04bc7560022989f7cc704f10521ef3e0 https://www.unicode.org/Public/16.0.0/ucd/Unihan.zip
 fetch radicals.txt 4a96507f4644bbbb11b423edb436e05cee84dadd57413e7571b5af67321474f1 https://www.unicode.org/Public/16.0.0/ucd/CJKRadicals.txt
 python3 hanzi.py
-cp simple.tsv classics.tsv sayings.tsv "$app/"
+cp wiki.tsv simple.tsv classics.tsv sayings.tsv "$app/"
 python3 bake.py
 touch "$app/Study.app"
-cp Hanzi-NOTICE Unicode-LICENSE Arphic-LICENSE HSK-LICENSE CC-CEDICT-LICENSE Mandarin-NOTICE systems.conf.example README.md LICENSE assets/Pixelify-OFL.txt ECDICT-LICENSE out/package/
+cp Wiktionary-NOTICE docs/INSTALL.md Hanzi-NOTICE Unicode-LICENSE Arphic-LICENSE HSK-LICENSE CC-CEDICT-LICENSE Mandarin-NOTICE systems.conf.example README.md LICENSE assets/Pixelify-OFL.txt ECDICT-LICENSE out/package/
 cp out/usr/share/doc/flite1-dev/copyright out/package/Flite-LICENSE
 cp /usr/share/doc/fonts-noto-cjk/copyright out/package/Noto-LICENSE
 cp /usr/share/doc/fonts-dejavu-core/copyright out/package/DejaVu-LICENSE

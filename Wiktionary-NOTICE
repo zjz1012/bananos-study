@@ -1,0 +1,12 @@
+wiki.tsv • 简体辅助释义
+来源为中文维基词典贡献者，按 CC BY-SA 4.0 署名及相同方式共享。
+https://creativecommons.org/licenses/by-sa/4.0/
+每行第一列为原始条目名。原文及作者历史见下列链接，将 TITLE 换成该列内容。
+https://zh.wiktionary.org/wiki/TITLE
+https://zh.wiktionary.org/w/index.php?title=TITLE&action=history
+数据由 Tatu Ylonen 等的 Wiktextract 提取，经 Kaikki.org 整理。
+https://kaikki.org/zhwiktionary/%E6%BC%A2%E8%AA%9E/index.html
+使用 2026-12-01 中文维基词典快照。Banana Study 选取部分释义，移除部分标记，
+用 OpenCC 转为简体，按词头合并。可能涉及不同读音或义项，未经逐条人工校订。
+修改后的 wiki.tsv 继续按 CC BY-SA 4.0 提供。转换脚本为 make_gloss.py。
+此表与教育部繁体原文及项目自行编写的 simple.tsv 分开存储。

@@ -810,7 +810,8 @@ int main(int argc, char **argv) {
       pfds.push_back({fd, POLLIN, 0});
     int rc = poll(
         pfds.data(), pfds.size(),
-        (training.audio.busy() || (training.active && training.pen.animation))
+        toolbox.basic.running ? 16
+        : (training.audio.busy() || (training.active && training.pen.animation))
             ? 25
         : (chinese.active || hanzi.active) &&
                 (chinese.sound.busy() || chinese.pad.animation ||

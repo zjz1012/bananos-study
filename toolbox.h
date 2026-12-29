@@ -552,7 +552,7 @@ struct Toolbox {
     } else if (keyboard == 2) {
       letters("1234567890", 117);
       letters("+-*/^.=<>", 180);
-      row({"(", ")", "\"", "，", "。", "？", "！"}, 243);
+      row({"(", ")", "\"", "，", "。", "？", "！"}, 243, 54);
     } else {
       letters(keyboard ? "QWERTYUIOP" : "qwertyuiop", 117);
       letters(keyboard ? "ASDFGHJKL" : "asdfghjkl", 180);
