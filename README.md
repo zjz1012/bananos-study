@@ -4,9 +4,20 @@
 
 [![Study ARM64](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml/badge.svg)](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml)
 
-| 学习中心 | 手写查字 | 普通话跟读 | 单词补全 |
-| --- | --- | --- | --- |
-| ![](docs/640-home.png) | ![](docs/640-hanzi-ink.png) | ![](docs/640-zh-speak.png) | ![](docs/640-spell1.png) |
+<table>
+  <tr>
+    <th width="25%">学习中心</th>
+    <th width="25%">手写查字</th>
+    <th width="25%">普通话跟读</th>
+    <th width="25%">单词补全</th>
+  </tr>
+  <tr>
+    <td width="25%"><a href="docs/640-home.png"><img src="docs/640-home.png" width="200" alt="学习中心双屏截图"></a></td>
+    <td width="25%"><a href="docs/handwriting.png"><img src="docs/handwriting.png" width="200" alt="手写查字双屏截图"></a></td>
+    <td width="25%"><a href="docs/640-zh-speak.png"><img src="docs/640-zh-speak.png" width="200" alt="普通话跟读双屏截图"></a></td>
+    <td width="25%"><a href="docs/640-spell1.png"><img src="docs/640-spell1.png" width="200" alt="单词补全双屏截图"></a></td>
+  </tr>
+</table>
 
 ## 安装与升级
 
