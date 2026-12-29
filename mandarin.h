@@ -271,8 +271,8 @@ struct Mandarin {
       if (key == "Check") {
         if (entry.empty() || feedback == "Correct!")
           return;
-        progress.answer(word().word, word().py + " " + word().english,
-                        entry == target);
+        progress.answer(string(page == Spell ? "拼音|" : "声调|") + word().word,
+                        word().py + " " + word().english, entry == target);
         feedback = entry == target ? "Correct!" : "Try again";
         if (entry != target)
           entry.clear();

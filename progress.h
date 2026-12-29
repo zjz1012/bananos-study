@@ -74,7 +74,7 @@ struct Progress {
     auto &day = days[today()];
     day.attempts++;
     day.right += correct;
-    if (!correct || cards.count(k)) {
+    {
       auto &v = cards[k];
       v.hint = hint;
       static constexpr int intervals[] = {1, 2, 4, 7, 15, 30};

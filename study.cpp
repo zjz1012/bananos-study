@@ -248,11 +248,13 @@ struct App {
       string expected =
           mode == 3 ? to_string(answer()) : target().substr(spell ? prefix : 0);
       if (mode == 3)
-        progress.answer(to_string(a) + " " + string(1, "+-x"[op]) + " " +
-                            to_string(b),
+        progress.answer("口算|" + to_string(a) + " " + string(1, "+-x"[op]) +
+                            " " + to_string(b),
                         expected, input == expected);
       else
-        progress.answer(target(), string(card().meaning), input == expected);
+        progress.answer((spell ? "补全" + to_string(prefix) : "英文打字") +
+                            "|" + target(),
+                        string(card().meaning), input == expected);
       if (input == expected) {
         bool audioOK = !spell || speak(string(card().word), false);
         score++;
@@ -344,9 +346,86 @@ struct App {
     } else if (k == Key::A)
       act("确认");
   }
+  void retryQuestion() {
+    auto &q = training;
+    string kind = q.kind(), w = q.word;
+    if (kind == "口算") {
+      char sign;
+      istringstream f(w);
+      int l, r;
+      if (f >> l >> sign >> r && l >= 0 && r >= 0 && l <= 999 && r <= 999) {
+        a = l;
+        b = r;
+        op = sign == '+' ? 0 : sign == '-' ? 1 : 2;
+        mode = 3;
+        spell = false;
+        reset();
+        q.active = false;
+        score = total = 0;
+        zones.clear();
+        return;
+      }
+    }
+    if (kind == "听写" || kind == "英文打字" || kind == "补全1" ||
+        kind == "补全2") {
+      for (int i = 0; i < 9; i++)
+        for (int j = 0; j < int(dict.decks[i].size()); j++)
+          if (dict.entries[dict.decks[i][j]].key == w) {
+            if (kind == "听写") {
+              q.deck = i;
+              q.pos = j;
+              q.start(Training::Listen);
+            } else {
+              deck = i;
+              pos = j;
+              spell = kind != "英文打字";
+              if (spell)
+                prefix = kind == "补全1" ? 1 : 2;
+              mode = spell ? 1 : 2;
+              reset();
+              score = total = 0;
+              zones.clear();
+              q.active = false;
+            }
+            return;
+          }
+    }
+    if (kind == "汉字" || kind == "打字")
+      for (int i = 0; i < int(q.single.size()); i++) {
+        auto [l, j] = q.single[i];
+        if (chinese.decks[l][j].word == w) {
+          q.cn = i;
+          q.phrase = false;
+          q.start(kind == "汉字" ? Training::Write : Training::Typing);
+          return;
+        }
+      }
+    for (int l = 0; l <= 6; l++)
+      for (int i = 0; i < int(chinese.decks[l].size()); i++)
+        if (chinese.decks[l][i].word == w) {
+          if (kind == "词句") {
+            q.phrase = true;
+            q.phraseIndex = {l, i};
+            q.start(Training::Typing);
+            return;
+          }
+          if (kind == "拼音" || kind == "声调") {
+            q.active = false;
+            chinese.open(false);
+            chinese.select(l, i);
+            chinese.change(kind == "拼音" ? Mandarin::Spell : Mandarin::Tones);
+            return;
+          }
+        }
+    q.feedback = "原题不可用";
+  }
   void onTouch(int x, int y) {
     if (training.active) {
       training.touch(x, y, true);
+      if (training.retry) {
+        training.retry = false;
+        retryQuestion();
+      }
       return;
     }
     if (!chinese.active && !hanzi.active && mode < 0 && x >= 405 && y >= 10 &&

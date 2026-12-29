@@ -10,13 +10,13 @@
   training.act("收藏");
   training.act("x");
   training.act("提交");
-  assert(progress.cards.at(training.word).error);
+  assert(progress.cards.at("听写|" + training.word).error);
   shot("dictation");
   training.act("重试");
   for (char ch : training.word)
     training.act(string(1, ch));
   training.act("提交");
-  assert(progress.cards.at(training.word).stage == 1);
+  assert(progress.cards.at("听写|" + training.word).stage == 1);
   Progress restored;
   restored.load(progress.path);
   assert(restored.cards.at(training.word).star);
@@ -78,6 +78,17 @@
   shot("typing-cn");
   training.act(training.word);
   assert(training.shown);
+  training.act("词句");
+  for (char c : training.lesson().plain)
+    training.act(string(1, c));
+  training.act("提交");
+  assert(training.correctCount == 1);
+  shot("phrase");
+  training.act("单字");
+  training.start(Training::Errors);
+  assert(training.kind() == "听写");
+  app.retryQuestion();
+  assert(training.mode == Training::Listen);
   Contour testTone{};
   for (int i = 0; i < 96; i++)
     testTone[i] = 120 + i;

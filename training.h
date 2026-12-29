@@ -28,13 +28,28 @@ struct Training {
   void init() {
     if (!single.empty())
       return;
+    for (int l = 0; l <= 6; l++)
+      for (int i = 0; i < int(chinese.decks[l].size()); i++) {
+        auto &r = chinese.decks[l][i];
+        if (r.chars.size() > 1 && r.plain.size() <= 32)
+          phrases.emplace_back(l, i);
+      }
     for (int l = 1; l <= 6; l++)
       for (int i = 0; i < int(chinese.decks[l].size()); i++)
         if (chinese.decks[l][i].chars.size() == 1)
           single.emplace_back(l, i);
   }
+  bool retry = false, phrase = false;
+  pair<int, int> phraseIndex = {0, 0};
+  vector<pair<int, int>> phrases;
+  long long began = 0;
+  int typed = 0, attempts = 0, correctCount = 0;
+  string kind() {
+    auto &s = list[result];
+    return s.find('|') == string::npos ? "" : s.substr(0, s.find('|'));
+  }
   auto &lesson() {
-    auto [l, i] = single[cn];
+    auto [l, i] = mode == Typing && phrase ? phraseIndex : single[cn];
     return chinese.decks[l][i];
   }
   auto &strokes() { return chinese.paths.at(lesson().chars.front()); }
@@ -48,6 +63,10 @@ struct Training {
   }
   void start(Mode m) {
     mode = m;
+    if (m == Typing) {
+      began = nowMs();
+      typed = attempts = correctCount = 0;
+    }
     list.clear();
     buttons.clear();
     result = 0;
@@ -93,8 +112,9 @@ struct Training {
       hint = r.english;
       audio.setModel(chinese.file, r.start, r.length);
     } else if (!list.empty()) {
-      word = list[result];
-      hint = progress.cards.at(word).hint;
+      auto &key = list[result];
+      word = key.substr(key.find('|') + 1);
+      hint = progress.cards.at(key).hint;
     }
   }
   string diagnosis;
@@ -124,7 +144,11 @@ struct Training {
   void next() {
     if (mode <= Repeat)
       pos = (pos + 1) % dict.decks[deck].size();
-    else if (mode <= Typing)
+    else if (mode == Typing && phrase) {
+      auto it = find(phrases.begin(), phrases.end(), phraseIndex);
+      phraseIndex =
+          it == phrases.end() || ++it == phrases.end() ? phrases.front() : *it;
+    } else if (mode <= Typing)
       cn = (cn + 1) % single.size();
     else if (!list.empty())
       result = (result + 1) % list.size();
@@ -192,9 +216,19 @@ struct Training {
       candidates.push_back(word);
   }
   void mark(bool correct) {
+    if (mode == Typing) {
+      attempts++;
+      correctCount += correct;
+      if (correct)
+        typed += lesson().chars.size();
+    }
     progress.answer(
-        word, mode >= Write && mode <= Typing ? reading + " " + hint : hint,
-        correct);
+        string(mode == Listen  ? "听写|"
+               : mode == Write ? "汉字|"
+               : phrase        ? "词句|"
+                               : "打字|") +
+            word,
+        mode >= Write && mode <= Typing ? reading + " " + hint : hint, correct);
     shown = true;
     feedback = correct ? "答对了" : "再练一次";
   }
@@ -221,6 +255,19 @@ struct Training {
       return;
     if (audio.player.valid())
       return;
+    if (k == "原题重练") {
+      retry = true;
+      return;
+    }
+    if (k == "词句" || k == "单字") {
+      phrase = !phrase;
+      start(Typing);
+      return;
+    }
+    if (mode == Typing && phrase && k == "提交" && !shown && !entry.empty()) {
+      mark(entry == lesson().plain);
+      return;
+    }
     if (k == "下一个") {
       next();
       return;
@@ -299,7 +346,7 @@ struct Training {
       return;
     }
     if (k == "记得" || k == "忘了") {
-      progress.answer(word, hint, k == "记得");
+      progress.answer(list[result], hint, k == "记得");
       list.erase(list.begin() + result);
       if (result >= int(list.size()))
         result = 0;
@@ -326,9 +373,10 @@ struct Training {
     if (k == "删除") {
       if (!entry.empty())
         entry.pop_back();
-    } else if (k.size() == 1 && entry.size() < 20)
+    } else if (k.size() == 1 &&
+               entry.size() < (mode == Typing && phrase ? 32 : 20))
       entry += k;
-    if (mode == Typing)
+    if (mode == Typing && !phrase)
       findChars();
   }
   void touch(int x, int y, bool up) {
@@ -424,6 +472,7 @@ struct Training {
         btn("返回", 25, 385, 590, 66);
         return;
       }
+      line(kind(), 100, 20, C_MUTED);
       line(word, 142, 36, accent);
       if (shown) {
         auto parts = wrap(hint, 22);
@@ -437,6 +486,8 @@ struct Training {
       btn("翻面", 22, 75, 594, 90, true);
       btn("忘了", 22, 180, 288, 82);
       btn("记得", 326, 180, 290, 82, true);
+      if (!kind().empty())
+        btn("原题重练", 22, 275, 288, 82, true);
       if (mode == Stars)
         btn("移除", 22, 275, 288, 82);
       btn("下一个", 326, 275, 290, 82);
@@ -474,10 +525,11 @@ struct Training {
       line(shown || pen.guide ? reading : hint, 205, 24, C_INK);
       line(feedback, 270, 29, accent);
       line(pen.animation ? "观察笔画顺序"
-           : pen.guide ? "从亮点起笔，沿线跟写"
-           : shown ? "点跟写练习，点重试再听写"
-           : audio.status == "Listen, then record your voice" ? "点示范听音，在下屏写字"
-           : audio.status,
+           : pen.guide   ? "从亮点起笔，沿线跟写"
+           : shown       ? "点跟写练习，点重试再听写"
+           : audio.status == "Listen, then record your voice"
+               ? "点示范听音，在下屏写字"
+               : audio.status,
            365, 20, C_MUTED);
       if (pen.guide)
         line("已写 " + to_string(pen.ink.size()) + " / " +
@@ -503,11 +555,19 @@ struct Training {
       return;
     }
     line(mode == Typing || shown ? word : "听音拼写", 121, 41, accent);
-    line(entry + "_", 202, 26, C_INK);
+    line(entry + "_", 202, entry.size() > 20 ? 17 : 26, accent);
+    if (mode == Typing) {
+      line(to_string(typed * 60000 / max(1000LL, nowMs() - began)) +
+               " 字/分   正确率 " +
+               to_string(correctCount * 100 / max(1, attempts)) + "%",
+           382, 19, C_MUTED);
+    }
     line(feedback, 264, 22, accent);
-    line(mode == Typing ? "输入全拼后点选汉字"
-         : shown        ? hint
-                        : audio.status,
+    line(mode == Typing && phrase
+             ? (shown ? lesson().plain : "连续输入全拼后提交")
+         : mode == Typing ? "输入全拼后点选汉字"
+         : shown          ? hint
+                          : audio.status,
          337, 20, C_MUTED);
     string keys[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     for (int i = 0; i < 3; i++) {
@@ -517,10 +577,13 @@ struct Training {
         x += 60;
       }
     }
-    if (mode == Typing) {
+    if (mode == Typing && phrase) {
+      btn("单字", 22, 304, 288, 66);
+      btn("提交", 326, 304, 290, 66, true);
+    } else if (mode == Typing) {
       for (int i = 0; i < 5 && chosen + i < int(candidates.size()); i++)
         btn(candidates[chosen + i], 22 + 99 * i, 304, 92, 66, true);
-      btn("下一组", 518, 304, 100, 66);
+      btn(candidates.empty() ? "词句" : "下一组", 518, 304, 100, 66);
     } else {
       btn("示范", 22, 304, 188, 66);
       btn("收藏", 224, 304, 188, 66);
