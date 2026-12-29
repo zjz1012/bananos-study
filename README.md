@@ -21,6 +21,13 @@
 
 ## v0.3.1 更新
 
+<table>
+  <tr><th width="25%">文章打字</th><th width="25%">生词分组</th><th width="25%">今日分类</th><th width="25%">正确率趋势</th></tr>
+  <tr><td width="25%"><a href="docs/640-article.png"><img src="docs/640-article.png" width="200" alt="文章打字"></a></td><td width="25%"><a href="docs/640-groups.png"><img src="docs/640-groups.png" width="200" alt="生词分组"></a></td><td width="25%"><a href="docs/640-categories.png"><img src="docs/640-categories.png" width="200" alt="今日分类"></a></td><td width="25%"><a href="docs/640-trend.png"><img src="docs/640-trend.png" width="200" alt="正确率趋势"></a></td></tr>
+  <tr><th width="25%">古诗译注</th><th width="25%">扩展计算</th><th width="25%">BASIC 输入</th><th width="25%">短词声调</th></tr>
+  <tr><td width="25%"><a href="docs/640-annotation.png"><img src="docs/640-annotation.png" width="200" alt="古诗译注"></a></td><td width="25%"><a href="docs/640-scientific.png"><img src="docs/640-scientific.png" width="200" alt="扩展计算"></a></td><td width="25%"><a href="docs/640-basic-input.png"><img src="docs/640-basic-input.png" width="200" alt="BASIC 输入"></a></td><td width="25%"><a href="docs/640-multi.png"><img src="docs/640-multi.png" width="200" alt="短词声调"></a></td></tr>
+</table>
+
 - 错题可连续重练，实际作答、自评分开统计。学习统计支持分类、历史翻页与正确率趋势。英文生词本支持关键词筛选、批量分组和专项听写。
 - 汉字听写提供跳百字、位置记忆和结构分。中文文章打字支持古诗与本机笔记，逐字纠错并统计速度。声调支持短词分段估测。
 - 计算器增加反三角函数、阶乘、记忆和历史。BASIC 新增 FOR、NEXT、INPUT、STEP 和六个程序位。笔记首行用作标题，支持全文检索。
