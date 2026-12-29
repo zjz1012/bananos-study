@@ -21,6 +21,16 @@
 
 ## v0.3.0 学习工具
 
+<table>
+  <tr><th width="25%">BASIC 讲解</th><th width="25%">学习工具</th><th width="25%">古诗词</th><th width="25%">BASIC 编程</th></tr>
+  <tr><td width="25%"><a href="docs/640-basic-help.png"><img src="docs/640-basic-help.png" width="200" alt="BASIC 讲解"></a></td><td width="25%"><a href="docs/640-tools.png"><img src="docs/640-tools.png" width="200" alt="学习工具"></a></td><td width="25%"><a href="docs/640-poem.png"><img src="docs/640-poem.png" width="200" alt="古诗词"></a></td><td width="25%"><a href="docs/640-basic.png"><img src="docs/640-basic.png" width="200" alt="BASIC 编程"></a></td></tr>
+  <tr><th width="25%">科学计算器</th><th width="25%">单位换算</th><th width="25%">歇后语</th><th width="25%">记事本</th></tr>
+  <tr><td width="25%"><a href="docs/640-calc.png"><img src="docs/640-calc.png" width="200" alt="科学计算器"></a></td><td width="25%"><a href="docs/640-units.png"><img src="docs/640-units.png" width="200" alt="单位换算"></a></td><td width="25%"><a href="docs/640-saying.png"><img src="docs/640-saying.png" width="200" alt="歇后语"></a></td><td width="25%"><a href="docs/640-note.png"><img src="docs/640-note.png" width="200" alt="记事本"></a></td></tr>
+  <tr><th width="25%">错题重练</th><th width="25%">词句打字</th><th width="25%">逐笔跟写</th><th width="25%">简体释义</th></tr>
+  <tr><td width="25%"><a href="docs/640-errors.png"><img src="docs/640-errors.png" width="200" alt="错题重练"></a></td><td width="25%"><a href="docs/640-phrase.png"><img src="docs/640-phrase.png" width="200" alt="词句打字"></a></td><td width="25%"><a href="docs/640-guided-retry.png"><img src="docs/640-guided-retry.png" width="200" alt="逐笔跟写"></a></td><td width="25%"><a href="docs/640-hanzi-water.png"><img src="docs/640-hanzi-water.png" width="200" alt="简体释义"></a></td></tr>
+</table>
+
+
 首页触摸左上角「学习工具」或按 SELECT，按 B 返回。所有工具离线使用。
 
 - 科学计算器支持括号、幂、开方、绝对值、常用对数、自然对数、三角函数及角度和弧度切换。单位换算涵盖长度、质量、温度、面积、体积、速度和时间。
