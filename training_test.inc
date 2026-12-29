@@ -4,6 +4,10 @@
   progress.path = "training-test.txt";
   app.onKey(Key::R);
   assert(training.active);
+  assert(training.single.size() >= 3500);
+  for (auto &r : chinese.decks[7])
+    assert(r.length > 500 && chinese.paths.count(r.chars.front()));
+
   shot("training");
   training.start(Training::Listen);
   assert(training.audio.model.size() > 1000);
@@ -23,6 +27,10 @@
   Progress schedule;
   schedule.answer("book", "书", false, 100);
   assert(schedule.cards["book"].due == 700);
+  for (int i = 0; i < 4; i++)
+    schedule.assess("book", true, 600);
+  assert(schedule.cards["book"].error && schedule.cards["book"].stage == 0);
+  assert(schedule.days[schedule.today()].attempts == 1);
   schedule.answer("book", "书", true, 700);
   assert(schedule.cards["book"].due == 87100);
   schedule.answer("book", "书", true, 87100);
@@ -110,6 +118,52 @@
   shot("errors");
   training.start(Training::Stats);
   shot("stats");
+  training.act("切换");
+  shot("categories");
+  training.act("切换");
+  shot("trend");
+  training.start(Training::Typing);
+  training.articleId = 0;
+  training.act("文章");
+  for (char ch : string("chuang"))
+    training.act(string(1, ch));
+  assert(training.word == "床" &&
+         find(training.candidates.begin(), training.candidates.end(), "床") !=
+             training.candidates.end());
+  shot("article");
+  training.act("床");
+  assert(training.typed == 1);
+  training.act("返回");
+  training.start(Training::Tone);
+  training.act("多音节");
+  assert(training.lesson().tones.size() == 2);
+  testTone.fill(160);
+  assert(Training::toneParts(testTone, "11") == "11");
+  shot("multi");
+  training.act("单音节");
+  training.start(Training::Stars);
+  training.act("分组");
+  shot("groups");
+  training.act("专项");
+  training.retry = false;
+  app.beginReview();
+  assert(app.reviewing() && training.mode == Training::Listen);
+  app.onKey(Key::B);
+  assert(!app.reviewing());
+  progress.cards.clear();
+  progress.answer("口算|2 + 3", "5", false);
+  progress.answer("口算|3 + 3", "6", false);
+  training.start(Training::Errors);
+  app.beginReview();
+  for (string k : {"5", "6"}) {
+    app.act(k);
+    app.act("确认");
+    app.afterInput();
+    assert(app.returnAt && progress.passed);
+    app.advance(true);
+  }
+  assert(!app.reviewing() && training.mode == Training::Errors);
+  training.start(Training::Stats);
   training.act("返回");
   training.act("返回");
   remove(progress.path.c_str());

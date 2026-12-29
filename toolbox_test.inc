@@ -14,6 +14,16 @@
   d.act("0");
   d.act("计算");
   assert(d.status == "除数不能为零");
+  d.act("清空");
+  d.act("扩展");
+  for (string k : {"5", "!", "+", "ASIN(", "1", ")", "计算"})
+    d.act(k);
+  assert(d.status == "210");
+  shot("scientific");
+  d.act("M+");
+  assert(d.memory == 210);
+  d.act("MC");
+  d.advanced = false;
   d.open(Toolbox::Units);
   d.g = 2;
   d.input = "100";
@@ -27,6 +37,11 @@
   d.open(Toolbox::Poem);
   assert(d.hits.size() >= 24);
   shot("poem");
+  d.act("译注");
+  assert(d.pages().size() > 1);
+  shot("annotation");
+  d.act("原文");
+  assert(d.poems.size() >= 300 && d.sayings.size() >= 1000);
   d.act("搜索");
   d.put("李白");
   d.act("检索");
@@ -62,6 +77,10 @@
   Toolbox restored;
   assert(restored.load(dir, d.folder));
   assert(restored.notes[d.slot] == "水\n今日复习");
+  d.act("搜索");
+  d.put("复习");
+  d.act("检索");
+  assert(d.page == Toolbox::Notes);
   d.act("删除笔记");
   d.act("确认删除");
   assert(d.notes[d.slot].empty());
@@ -88,6 +107,19 @@
   d.act("保存");
   Toolbox check;
   assert(check.load(dir, d.folder) && check.source == d.input);
+  d.input = "10 INPUT A\n20 FOR I=1 TO A\n30 PRINT I*I\n40 NEXT I\n50 END";
+  d.cursor = d.input.size();
+  d.act("运行");
+  assert(d.basic.waiting == "A");
+  d.act("5");
+  shot("basic-input");
+  d.act("确认");
+  while (d.tick()) {
+  }
+  assert(d.basic.output.back() == "25");
+  d.act("文件");
+  assert(d.programSlot == 1);
+  d.programSlot = 0;
   d.input = "10 GOTO 10";
   d.act("运行");
   assert(d.basic.running);

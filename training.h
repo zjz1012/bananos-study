@@ -33,6 +33,8 @@ struct Training {
         auto &r = chinese.decks[l][i];
         if (r.chars.size() > 1 && r.plain.size() <= 32)
           phrases.emplace_back(l, i);
+        if (r.chars.size() >= 2 && r.chars.size() <= 4)
+          shortWords.emplace_back(l, i);
       }
     for (int l = 1; l <= 7; l++)
       for (int i = 0; i < int(chinese.decks[l].size()); i++)
@@ -42,6 +44,96 @@ struct Training {
   int statsPage = 0, statsView = 0, starGroup = 0;
   string starQuery;
   bool filtering = false;
+  bool multiTone = false, article = false, locked = false;
+  int articleId = 0, syllablePage = 0;
+  vector<string> articleChars;
+  vector<pair<int, int>> shortWords;
+  string articleTitle;
+  long long elapsed = 0;
+  void openArticle() {
+    article = true;
+    phrase = false;
+    typed = attempts = correctCount = 0;
+    elapsed = 0;
+    began = nowMs();
+    entry.clear();
+    feedback.clear();
+    candidates.clear();
+    articleChars.clear();
+    shown = false;
+    auto count = int(toolbox.poems.size());
+    for (int tries = 0; tries < count + 12; tries++) {
+      auto body = articleId < count ? toolbox.poems[articleId].body
+                                    : toolbox.notes[articleId - count];
+      articleTitle = articleId < count
+                         ? toolbox.poems[articleId].title
+                         : "笔记 " + to_string(articleId - count + 1);
+      for (auto &ch : wrap(body, 1)) {
+        if (ch.size() != 3)
+          continue;
+        vector<uint32_t> cp;
+        utf8Decode(ch, cp);
+        if (!cp.empty() && cp[0] >= 0x4e00 && cp[0] <= 0x9fff &&
+            hanzi.byChar.count(cp[0]))
+          articleChars.push_back(ch);
+      }
+      if (!articleChars.empty())
+        break;
+      articleId = (articleId + 1) % (count + 12);
+    }
+    word = articleChars.empty() ? "" : articleChars.front();
+  }
+  void articleKey(string k) {
+    if (k == "返回" || k == "单字") {
+      article = false;
+      start(Typing);
+      return;
+    }
+    if (k == "下篇" || k == "笔记") {
+      articleId = k == "笔记"
+                      ? int(toolbox.poems.size())
+                      : (articleId + 1) % (int(toolbox.poems.size()) + 12);
+      openArticle();
+      return;
+    }
+    if (k == "重试") {
+      openArticle();
+      return;
+    }
+    if (shown)
+      return;
+    if (k == "下一组") {
+      if (!candidates.empty())
+        chosen = chosen + 5 >= int(candidates.size()) ? 0 : chosen + 5;
+      return;
+    }
+    if (find(candidates.begin(), candidates.end(), k) != candidates.end()) {
+      attempts++;
+      bool ok = k == word;
+      progress.answer("文章|" + word, "逐字打字", ok);
+      if (ok) {
+        typed++;
+        correctCount++;
+        feedback = "正确";
+        if (typed == int(articleChars.size())) {
+          shown = true;
+          elapsed = nowMs() - began;
+          feedback = "本篇完成";
+        } else
+          word = articleChars[typed];
+      } else
+        feedback = "误选 " + k + "，请重试";
+      entry.clear();
+      candidates.clear();
+      chosen = 0;
+      return;
+    }
+    if (k == "删除" && !entry.empty())
+      entry.pop_back();
+    if (k.size() == 1 && entry.size() < 7)
+      entry += k;
+    findChars();
+  }
   bool retry = false, phrase = false;
   pair<int, int> phraseIndex = {0, 0};
   vector<pair<int, int>> phrases;
@@ -52,7 +144,9 @@ struct Training {
     return s.find('|') == string::npos ? "" : s.substr(0, s.find('|'));
   }
   auto &lesson() {
-    auto [l, i] = mode == Typing && phrase ? phraseIndex : single[cn];
+    auto [l, i] = mode == Tone && multiTone  ? shortWords[syllablePage]
+                  : mode == Typing && phrase ? phraseIndex
+                                             : single[cn];
     return chinese.decks[l][i];
   }
   auto &strokes() { return chinese.paths.at(lesson().chars.front()); }
@@ -66,6 +160,7 @@ struct Training {
   }
   void start(Mode m) {
     mode = m;
+    article = false;
     if (m == Stats)
       statsPage = statsView = 0;
     if (m == Typing) {
@@ -150,6 +245,8 @@ struct Training {
   void next() {
     if (mode <= Repeat)
       pos = (pos + 1) % dict.decks[deck].size();
+    else if (mode == Tone && multiTone)
+      syllablePage = (syllablePage + 1) % shortWords.size();
     else if (mode == Typing && phrase) {
       auto it = find(phrases.begin(), phrases.end(), phraseIndex);
       phraseIndex =
@@ -159,6 +256,35 @@ struct Training {
     else if (!list.empty())
       result = (result + 1) % list.size();
     load();
+  }
+  // Compare overall proportions and the distribution of ink across both axes.
+  static array<double, 4> shape(const vector<Stroke> &curves) {
+    int left = 1024, right = 0, top = 1024, bottom = 0;
+    double count = 0, x = 0, y = 0;
+    for (auto &stroke : curves) {
+      if (stroke.empty())
+        continue;
+      double len = lengthOf(stroke);
+      for (int i = 0; i <= 12; i++) {
+        auto p = along(stroke, len * i / 12);
+        left = min(left, p.x);
+        right = max(right, p.x);
+        top = min(top, p.y);
+        bottom = max(bottom, p.y);
+        x += p.x < 512;
+        y += p.y < 512;
+        count++;
+      }
+    }
+    return {(right - left) / 1024., (bottom - top) / 1024., x / max(1., count),
+            y / max(1., count)};
+  }
+  int structure() {
+    auto ref = shape(strokes()), own = shape(pen.ink);
+    double err = 0;
+    for (int i = 0; i < 4; i++)
+      err += abs(ref[i] - own[i]);
+    return clamp(int(round(100 - 100 * err)), 0, 100);
   }
   int writingScore() {
     auto &s = strokes();
@@ -219,6 +345,35 @@ struct Training {
       return 4;
     return 1;
   }
+  static string toneParts(const Contour &trace, string expected) {
+    int first = 0, last = int(trace.size());
+    while (first < last && !trace[first])
+      first++;
+    while (first < last && !trace[last - 1])
+      last--;
+    int n = expected.size(), begin = first;
+    string result;
+    for (int j = 0; j < n; j++) {
+      int end = first + (last - first) * (j + 1) / n;
+      if (j + 1 < n)
+        for (int d = 0; d <= 4; d++) {
+          if (end - d > begin && !trace[end - d]) {
+            end -= d;
+            break;
+          }
+          if (end + d < last && !trace[end + d]) {
+            end += d;
+            break;
+          }
+        }
+      Contour local{};
+      copy(trace.begin() + begin, trace.begin() + end, local.begin());
+      int t = tone(local);
+      result += t && expected[j] != '5' ? char('0' + t) : '?';
+      begin = end;
+    }
+    return result;
+  }
   void findChars() {
     candidates.clear();
     chosen = 0;
@@ -231,11 +386,14 @@ struct Training {
       for (char ch : r.num)
         if (isalpha((unsigned char)ch))
           key += ch;
+      if (article && key == entry && r.original == word &&
+          find(candidates.begin(), candidates.end(), word) == candidates.end())
+        candidates.push_back(word);
       if (key == entry && find(candidates.begin(), candidates.end(), r.word) ==
                               candidates.end())
         candidates.emplace_back(r.word);
     }
-    if (entry == lesson().plain &&
+    if (!article && entry == lesson().plain &&
         find(candidates.begin(), candidates.end(), word) == candidates.end())
       candidates.push_back(word);
   }
@@ -257,6 +415,28 @@ struct Training {
     feedback = correct ? "答对了" : "再练一次";
   }
   void act(string k) {
+    if (article) {
+      if (locked && k == "返回") {
+        article = false;
+        mode = Menu;
+        return;
+      }
+      if (locked && (k == "下篇" || k == "笔记"))
+        return;
+      articleKey(k);
+      return;
+    }
+    if (locked && (k == "下一个" || k == "文章" || k == "词句" || k == "单字"))
+      return;
+    if (mode == Typing && k == "文章") {
+      openArticle();
+      return;
+    }
+    if (mode == Tone && !audio.busy() && (k == "多音节" || k == "单音节")) {
+      multiTone = !multiTone;
+      load();
+      return;
+    }
     if (filtering) {
       if (k == "查找" || k == "返回") {
         filtering = false;
@@ -439,7 +619,7 @@ struct Training {
         int n = writingScore();
         diagnosis = correction();
         mark(n >= 70 && strokes().size() == pen.ink.size());
-        feedback = "SCORE  " + to_string(n) + " / 100";
+        feedback = "轨迹 " + to_string(n) + "   结构 " + to_string(structure());
       } else if (mode == Listen && !entry.empty())
         mark(entry == word);
       return;
@@ -643,7 +823,10 @@ struct Training {
       drawPitch(t, audio.demo, 185, "MODEL", accent);
       drawPitch(t, audio.user, 233, "YOU", C_INK);
       string tip = audio.mic ? "正在录音" : audio.warning;
-      if (mode == Tone && tip.empty()) {
+      if (mode == Tone && multiTone && tip.empty()) {
+        tip = "目标 " + lesson().tones + "  估测 " +
+              toneParts(audio.user, lesson().tones);
+      } else if (mode == Tone && tip.empty()) {
         int n = tone(audio.user);
         int expected = lesson().tones[0] - '0';
         tip = expected == 5 ? "轻声不判定"
@@ -655,6 +838,8 @@ struct Training {
       if (!audio.take.empty() && !audio.mic)
         line("录音 " + to_string(audio.take.size() / 16) + " ms", 338, 18,
              C_INK);
+      if (mode == Tone)
+        btn(multiTone ? "单音节" : "多音节", 475, 7, 140, 54);
       line(audio.status, 381, 17, C_MUTED);
       vector<string> a = {"示范", audio.mic ? "停止" : "录音",      "回放",
                           "对比", mode == Repeat ? "收藏" : "重试", "下一个"};
@@ -697,21 +882,40 @@ struct Training {
         btn(k[i], 416, 68 + i * 65, 198, 57, i == 3);
       return;
     }
-    line(mode == Typing || shown ? word : "听音拼写", 121, 41, accent);
-    line(entry + "_", 202, entry.size() > 20 ? 17 : 26, accent);
-    if (mode == Typing) {
-      line(to_string(typed * 60000 / max(1000LL, nowMs() - began)) +
-               " 字/分   正确率 " +
-               to_string(correctCount * 100 / max(1, attempts)) + "%",
-           382, 19, C_MUTED);
+    if (article) {
+      line(articleTitle + "  " + to_string(typed) + "/" +
+               to_string(articleChars.size()),
+           100, 20, accent);
+      string current;
+      for (int i = typed; i < min(typed + 18, int(articleChars.size())); i++)
+        current += articleChars[i];
+      line(current, 142, 26, C_INK);
+      line("当前 " + word + "   " + entry, 193, 25, accent);
+      line(feedback, 245, 22, C_INK);
+      line(to_string(typed * 60000 /
+                     max(1000LL, shown ? elapsed : nowMs() - began)) +
+               " 字/分   正确率 " + to_string(100 * typed / max(1, attempts)) +
+               "%",
+           325, 22, C_MUTED);
+    } else {
+      if (mode == Typing && !locked)
+        btn("文章", 480, 6, 133, 52);
+      line(mode == Typing || shown ? word : "听音拼写", 121, 41, accent);
+      line(entry + "_", 202, entry.size() > 20 ? 17 : 26, accent);
+      if (mode == Typing) {
+        line(to_string(typed * 60000 / max(1000LL, nowMs() - began)) +
+                 " 字/分   正确率 " +
+                 to_string(correctCount * 100 / max(1, attempts)) + "%",
+             382, 19, C_MUTED);
+      }
+      line(feedback, 264, 22, accent);
+      line(mode == Typing && phrase
+               ? (shown ? lesson().plain : "连续输入全拼后提交")
+           : mode == Typing ? "输入全拼后点选汉字"
+           : shown          ? hint
+                            : audio.status,
+           337, 20, C_MUTED);
     }
-    line(feedback, 264, 22, accent);
-    line(mode == Typing && phrase
-             ? (shown ? lesson().plain : "连续输入全拼后提交")
-         : mode == Typing ? "输入全拼后点选汉字"
-         : shown          ? hint
-                          : audio.status,
-         337, 20, C_MUTED);
     string keys[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
     for (int i = 0; i < 3; i++) {
       int x = 320 - int(keys[i].size()) * 30;
@@ -732,7 +936,8 @@ struct Training {
       btn("收藏", 224, 304, 188, 66);
       btn("提交", 425, 304, 188, 66, true);
     }
-    string bottom[] = {"返回", "删除", "重试", "下一个"};
+    string bottom[] = {"返回", "删除", article ? "笔记" : "重试",
+                       article ? "下篇" : "下一个"};
     for (int i = 0; i < 4; i++)
       btn(bottom[i], 22 + 151 * i, 386, 141, 68);
   }

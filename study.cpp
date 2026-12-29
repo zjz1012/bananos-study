@@ -61,8 +61,8 @@ struct Zone {
 
 #include "hanzi.h"
 #include "mandarin.h"
-#include "training.h"
 #include "toolbox.h"
+#include "training.h"
 struct App {
   bool quit = false, flip = false;
   int mode = -1, sel = 0, pos = 6, score = 0, total = 0, a = 8, b = 7, op = 0;
@@ -289,10 +289,11 @@ struct App {
   bool reviewing() { return origin != Training::Menu; }
   void beginReview() {
     origin = training.mode;
+    training.locked = true;
     oldDeck = deck;
     oldPos = pos;
     oldPrefix = prefix;
-    oldState = appState();
+    oldState = chinese.state;
     oldLevel = chinese.level;
     copy_n(chinese.positions, 7, oldChinese.begin());
     review.clear();
@@ -305,7 +306,7 @@ struct App {
     }
     advance(false);
   }
-  string appState() { return chinese.state; }
+
   void advance(bool consume, bool finish = false) {
     training.audio.clear();
     chinese.sound.clear();
@@ -327,12 +328,14 @@ struct App {
     if (consume && !review.empty())
       review.erase(review.begin());
     if (finish || review.empty()) {
+      training.locked = false;
       training.start(origin);
       origin = Training::Menu;
       review.clear();
       return;
     }
     chinese.state.clear();
+    training.feedback.clear();
     training.list = {review.front()};
     training.result = 0;
     training.word = review.front().substr(review.front().find('|') + 1);
@@ -343,6 +346,10 @@ struct App {
   void afterInput() {
     if (!reviewing())
       return;
+    if (chinese.active && chinese.page == Mandarin::Cards) {
+      advance(false, true);
+      return;
+    }
     if (progress.lastAnswer == review.front())
       returnAt = nowMs() + 1300;
     else if ((training.active && training.mode == Training::Menu) ||
@@ -440,6 +447,15 @@ struct App {
   void retryQuestion() {
     auto &q = training;
     string kind = q.kind(), w = q.word;
+    if (kind == "文章") {
+      q.start(Training::Typing);
+      q.article = true;
+      q.phrase = false;
+      q.articleChars = {w};
+      q.articleTitle = "错字重练";
+      q.word = w;
+      return;
+    }
     if (kind == "口算") {
       char sign;
       istringstream f(w);
