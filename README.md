@@ -10,9 +10,13 @@
 
 ## 安装与升级
 
-进入 [Study ARM64](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml)，打开最近一次成功的运行，下载并解压 `study-arm64` 产物，再打开其中的 `banana-study.zip`。运行截图和语音样本在 `study-preview` 中。QEMU 测试使用虚拟音频设备，具体硬件兼容性以真机为准。
+**[下载最新版安装包 banana-study.zip](https://github.com/zjz1012/bananos-study/releases/latest/download/banana-study.zip)** · [安装、升级和卸载说明](https://github.com/zjz1012/bananos-study/releases/latest) · [SHA-256 校验文件](https://github.com/zjz1012/bananos-study/releases/latest/download/SHA256SUMS.txt)
 
-解压后将 store 目录合并到数据分区的 store，保留已有文件。首次安装时把 systems.conf.example 追加到数据分区 banana/systems.conf 一次，确保 banana-study 有执行权限，重启后从学习中心进入。升级请保留应用目录里的 progress.txt。
+下载后解压，将 `store/apps/study` 复制到系统卡数据分区的 `store/apps/`。首次安装将包内 `systems.conf.example` 的内容追加到卡上的 `banana/systems.conf`，保留原配置。重启后从「学习中心」打开 Study。升级前请备份 `progress.txt`、`mandarin-progress.txt` 和 `hanzi-notebook.txt`。
+
+完整安装步骤、配置示例和故障排查见 [安装指南](docs/INSTALL.md)。[Study ARM64](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml) 中的 `study-preview` 提供截图和语音样本。QEMU 使用虚拟音频设备，硬件兼容性以真机为准。
+
+## 英语学习与口算
 
 - 英汉查词使用离线 ECDICT，按英文前缀检索。短语省略空格和标点输入，左右切换匹配项，释义或 A 切换长释义页。
 - 单词复习点换词库或按 L/R 切换基础、中考、高考、四级、六级、考研、雅思、托福、GRE。左右换词、A 翻面。每套词库记住上次位置，按英文排序。考试标签来自 ECDICT，学习卡选取 3 至 20 个字母的单词。
