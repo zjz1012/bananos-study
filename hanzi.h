@@ -20,6 +20,7 @@ struct HanziApp {
   bool loaded = false;
   string index;
   vector<Row> rows;
+  map<string, string> simpleGloss;
   ifstream body;
   map<unsigned, vector<int>> byChar;
   vector<string> radicals;
@@ -77,6 +78,12 @@ struct HanziApp {
   }
   bool load(const filesystem::path &dir, bool test) {
     file = test ? "hanzi-test.txt" : (dir / "hanzi-notebook.txt").string();
+    ifstream glossary(dir / "simple.tsv");
+    for (string row; getline(glossary, row);) {
+      auto tab = row.find('\t');
+      if (tab != string::npos)
+        simpleGloss[row.substr(0, tab)] = row.substr(tab + 1);
+    }
     body.open(dir / "definitions.bin", ios::binary);
     ifstream in(dir / "hanzi.tsv", ios::binary | ios::ate);
     if (!in || !body || in.tellg() <= 0)
@@ -166,6 +173,8 @@ struct HanziApp {
     if (!body.read(text.data(), text.size()))
       text = "读取释义失败";
     lines.clear();
+    if (auto it = simpleGloss.find(string(r.word)); it != simpleGloss.end())
+      text = "【简体常用义】" + it->second + "\n【繁体原文】\n" + text;
     istringstream f(text);
     string s;
     while (getline(f, s)) {

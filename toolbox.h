@@ -1,0 +1,568 @@
+#pragma once
+#include "engine.h"
+struct Toolbox {
+  enum Page { Home, Calc, Units, Poem, Saying, Notes, Editor, Program, Search };
+  Page page = Home, library = Poem;
+  bool active = false, deg = true, hidden = false, confirm = false,
+       dirty = false;
+  vector<Zone> buttons;
+  struct Text {
+    string title, author, body;
+  };
+  vector<Text> poems, sayings;
+  vector<int> hits;
+  int idx = 0, g = 0, a = 0, b = 1, keyboard = 0, offset = 0, slot = 0,
+      example = 0;
+  string input, status, py, query;
+  size_t cursor = 0;
+  vector<string> candidates;
+  filesystem::path folder;
+  desk::Basic basic;
+  string notes[12], source;
+  vector<string> examples = {
+      "10 PRINT \"HELLO\"\n20 END",
+      "10 LET A=1\n20 PRINT A*A\n30 LET A=A+1\n40 IF A<6 THEN 20\n50 END",
+      "10 LET X=30\n20 PRINT SIN(X)\n30 PRINT SQRT(81)\n40 END",
+      "10 LET S=0\n20 LET I=1\n30 LET S=S+I\n40 LET I=I+1\n50 IF I<11 THEN "
+      "30\n60 PRINT S\n70 END"};
+  vector<string> titles = {"学习工具", "科学计算器", "单位换算",
+                           "古诗词",   "歇后语",     "电子记事本",
+                           "编辑笔记", "BASIC",      "搜索"};
+  filesystem::path file(int i) {
+    return folder / (i < 0 ? "learn.bas" : "note-" + to_string(i) + ".txt");
+  }
+  bool load(filesystem::path dir, filesystem::path data) {
+    folder = data;
+    auto read = [&](string name, vector<Text> &dst) {
+      dst.clear();
+      ifstream in(dir / name);
+      for (string row; getline(in, row);) {
+        istringstream f(row);
+        Text r;
+        if (getline(f, r.title, '\t') && getline(f, r.author, '\t') &&
+            getline(f, r.body))
+          dst.push_back(r);
+      }
+      return !dst.empty();
+    };
+    for (int i = -1; i < 12; i++) {
+      ifstream in(file(i));
+      if (in) {
+        ostringstream out;
+        out << in.rdbuf();
+        (i < 0 ? source : notes[i]) = out.str();
+      }
+    }
+    if (source.empty())
+      source = examples[0];
+    return read("classics.tsv", poems) && read("sayings.tsv", sayings);
+  }
+  bool save(int i, string s) {
+    auto dest = file(i);
+    auto tmp = dest.string() + ".tmp";
+    ofstream out(tmp);
+    out << s;
+    out.close();
+    if (!out || rename(tmp.c_str(), dest.c_str())) {
+      status = "保存失败";
+      return false;
+    }
+    (i < 0 ? source : notes[i]) = s;
+    dirty = false;
+    status = "已保存";
+    return true;
+  }
+  vector<Text> &book() { return library == Poem ? poems : sayings; }
+  void filter() {
+    idx = 0;
+    hits.clear();
+    for (int i = 0; i < int(book().size()); i++) {
+      auto &r = book()[i];
+      if ((r.title + r.author + r.body).find(query) != string::npos)
+        hits.push_back(i);
+    }
+  }
+  void clearPy() {
+    py.clear();
+    offset = 0;
+    candidates.clear();
+  }
+  void open(Page p) {
+    page = p;
+    buttons.clear();
+    input.clear();
+    status.clear();
+    hidden = confirm = dirty = false;
+    keyboard = 0;
+    clearPy();
+    basic = {};
+    if (p == Poem || p == Saying) {
+      library = p;
+      query.clear();
+      filter();
+    }
+    if (p == Program) {
+      input = source;
+      keyboard = 3;
+    }
+    if (p == Editor)
+      input = notes[slot];
+    if (p == Search)
+      input = query;
+    cursor = input.size();
+  }
+  void match() {
+    candidates.clear();
+    offset = 0;
+    if (py.empty())
+      return;
+    for (auto &r : hanzi.rows) {
+      if (r.kind != "字")
+        break;
+      string key;
+      for (unsigned char ch : r.num)
+        if (isalpha(ch))
+          key += ch;
+      if (key == py && find(candidates.begin(), candidates.end(), r.word) ==
+                           candidates.end())
+        candidates.emplace_back(r.word);
+    }
+  }
+  size_t prev() {
+    size_t n = cursor;
+    if (n)
+      n--;
+    while (n && (input[n] & 192) == 128)
+      n--;
+    return n;
+  }
+  size_t next() {
+    size_t n = cursor;
+    if (n < input.size())
+      n++;
+    while (n < input.size() && (input[n] & 192) == 128)
+      n++;
+    return n;
+  }
+  void put(string s) {
+    if (input.size() + s.size() >
+        (page == Program || page == Editor ? 4096u : 96u)) {
+      status = "已达长度上限";
+      return;
+    }
+    input.insert(cursor, s);
+    cursor += s.size();
+    dirty = true;
+    status.clear();
+  }
+  bool tick() {
+    if (!basic.running)
+      return false;
+    try {
+      for (int i = 0; i < 12 && basic.running; i++)
+        basic.step();
+      status = basic.running ? "运行中 " + to_string(basic.pc) : "运行结束";
+    } catch (const exception &e) {
+      status = "第" + to_string(basic.pc) + "行 " + e.what();
+      basic.running = false;
+    }
+    return true;
+  }
+  void act(string k) {
+    using namespace desk;
+    if (basic.running) {
+      if (k == "停止" || k == "返回") {
+        basic.running = false;
+        status = "已停止";
+      }
+      return;
+    }
+    if (k == "返回") {
+      if (page == Home) {
+        active = false;
+        return;
+      }
+      if ((page == Program || page == Editor) && dirty &&
+          !save(page == Program ? -1 : slot, input))
+        return;
+      if (page == Search) {
+        page = library;
+        buttons.clear();
+        return;
+      }
+      open(page == Editor ? Notes : Home);
+      return;
+    }
+    if (page == Home) {
+      for (int i : {1, 2, 3, 4, 5, 7})
+        if (k == titles[i])
+          open(Page(i));
+      return;
+    }
+    if (page == Notes) {
+      if (k == "删除笔记") {
+        confirm = true;
+        return;
+      }
+      if (k == "确认删除") {
+        if (save(slot, ""))
+          confirm = false;
+        return;
+      }
+      confirm = false;
+      if (k == "编辑")
+        open(Editor);
+      else if (k == "新建") {
+        for (int i = 0; i < 12; i++)
+          if (notes[i].empty()) {
+            slot = i;
+            open(Editor);
+            return;
+          }
+        status = "笔记已满";
+      } else if (k[0] == '#') {
+        slot = stoi(k.substr(1));
+        status.clear();
+      }
+      return;
+    }
+    if (page == Poem || page == Saying) {
+      if (k == "搜索") {
+        open(Search);
+        return;
+      }
+      if (k == "全部") {
+        query.clear();
+        filter();
+      }
+      if (k == "遮挡" || k == "揭晓")
+        hidden = !hidden;
+      if (!hits.empty() && (k == "下一条" || k == "上一条"))
+        idx = (idx + int(hits.size()) + (k == "下一条" ? 1 : -1)) %
+              int(hits.size());
+      return;
+    }
+    if (k == "删除") {
+      if (!py.empty()) {
+        py.pop_back();
+        match();
+      } else if (cursor) {
+        auto p = prev();
+        input.erase(p, cursor - p);
+        cursor = p;
+        dirty = true;
+      }
+      status.clear();
+      return;
+    }
+    if (k == "清空") {
+      input.clear();
+      cursor = 0;
+      clearPy();
+      dirty = true;
+      status.clear();
+      return;
+    }
+    if (page == Calc || page == Units) {
+      auto &u = groups[g].units;
+      if (k == "计算" || k == "换算") {
+        try {
+          double x = Expr{input, 0, {}, deg}.eval();
+          status = number(page == Calc ? x : convert(g, a, b, x));
+        } catch (const exception &e) {
+          status = e.what();
+        }
+        return;
+      }
+      status.clear();
+      if (k == "DEG" || k == "RAD")
+        deg = !deg;
+      else if (k == "类别") {
+        g = (g + 1) % groups.size();
+        a = 0;
+        b = 1;
+      } else if (k == "互换")
+        swap(a, b);
+      else if (k == "原单位")
+        a = (a + 1) % u.size();
+      else if (k == "目标")
+        b = (b + 1) % u.size();
+      else
+        put(k);
+      return;
+    }
+    if (k == "检索") {
+      if (!py.empty()) {
+        status = "请先选字";
+        return;
+      }
+      query = input;
+      filter();
+      page = library;
+      buttons.clear();
+      return;
+    }
+    if (k == "保存") {
+      if (!py.empty()) {
+        status = "请先选字";
+        return;
+      }
+      save(page == Editor ? slot : -1, input);
+      return;
+    }
+    if (k == "运行") {
+      basic = {};
+      try {
+        basic.start(input);
+        tick();
+      } catch (const exception &e) {
+        status = e.what();
+      }
+      return;
+    }
+    if (k == "示例") {
+      if (dirty && !confirm) {
+        confirm = true;
+        status = "再点示例替换当前内容";
+        return;
+      }
+      input = examples[++example % examples.size()];
+      cursor = input.size();
+      dirty = true;
+      confirm = false;
+      status = "示例 " + to_string(example + 1);
+      basic = {};
+      return;
+    }
+    confirm = false;
+    if (k == "键盘") {
+      keyboard = page == Program ? (keyboard == 3   ? 1
+                                    : keyboard == 1 ? 2
+                                                    : 3)
+                                 : (keyboard + 1) % 3;
+      clearPy();
+      return;
+    }
+    if (k == "左") {
+      cursor = prev();
+      return;
+    }
+    if (k == "右") {
+      cursor = next();
+      return;
+    }
+    if (k == "换行") {
+      put("\n");
+      return;
+    }
+    if (k == "空格") {
+      put(" ");
+      return;
+    }
+    if (k == "换页") {
+      offset = offset + 5 < int(candidates.size()) ? offset + 5 : 0;
+      return;
+    }
+    if (keyboard == 0 && k.size() == 1 && isalpha((unsigned char)k[0])) {
+      if (py.size() < 7)
+        py += k;
+      match();
+      return;
+    }
+    put(k);
+    clearPy();
+  }
+  void touch(int x, int y) {
+    for (auto &z : buttons)
+      if (x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h) {
+        act(z.action);
+        return;
+      }
+  }
+  void render(Canvas &t, Canvas &c) {
+    drawBase(t);
+    drawBase(c);
+    buttons.clear();
+    auto gold = gLight ? gAccent.dark : gAccent.band;
+    auto line = [&](string s, int y, int n, bool hi = false) {
+      if (!s.empty())
+        label(t, wrap(s, 540 / n).front(), 320, y, n, hi ? gold : C_INK);
+    };
+    auto row = [&](vector<string> keys, int y, int h, int hot = -1) {
+      int w = 604 / keys.size();
+      int i = 0;
+      for (auto k : keys) {
+        int x = 18 + i * w;
+        bool hi = i == hot;
+        c.box(x + 3, y, w - 6, h, cardStyle(hi));
+        string show =
+            k[0] == '#' ? "笔记 " + to_string(stoi(k.substr(1)) + 1) : k;
+        label(c, show, x + w / 2, y + h / 2 - 11, keys.size() > 7 ? 20 : 22,
+              hi ? gold : C_INK);
+        buttons.push_back({x + 3, y, w - 6, h, k});
+        i++;
+      }
+    };
+    auto letters = [&](string s, int y) {
+      vector<string> v;
+      for (char ch : s)
+        v.emplace_back(1, ch);
+      row(v, y, 54);
+    };
+    t.text("BANANA / STUDY", 24, 22, 25, gold, true);
+    label(t, titles[page], 520, 22, 24, C_INK);
+    t.box(20, 65, 600, 390, sheetStyle());
+    t.box(35, 80, 570, 360, cardStyle(false));
+    label(c,
+          page == Search || page == Editor || page == Program
+              ? (keyboard == 0   ? "拼音 " + py
+                 : keyboard == 1 ? "ABC"
+                 : keyboard == 2 ? "123"
+                                 : "BASIC")
+              : titles[page],
+          320, 18, 24, gold);
+    if (page == Home) {
+      line("学习工具", 143, 44, true);
+      line("计算与换算", 229, 25);
+      line("古诗词与歇后语", 279, 25);
+      line("笔记与编程", 329, 25);
+      row({titles[1], titles[2]}, 64, 92, 0);
+      row({titles[3], titles[4]}, 166, 92);
+      row({titles[5], titles[7]}, 268, 92);
+      row({"返回"}, 374, 78);
+      return;
+    }
+    if (page == Calc || page == Units) {
+      bool calc = page == Calc;
+      auto &group = desk::groups[g];
+      line(calc ? (deg ? "角度制 DEG" : "弧度制 RAD")
+                : group.name + "   " + group.units[a].name + "  →  " +
+                      group.units[b].name,
+           115, 24, true);
+      auto lines = wrap(input + "_", 28);
+      int start = max(0, int(lines.size()) - 3);
+      for (int i = start; i < int(lines.size()); i++)
+        line(lines[i], 182 + 34 * (i - start), 19);
+      line(status, 327, 25, true);
+      if (calc) {
+        row({"SIN(", "COS(", "TAN(", "SQRT(", "LOG(", "LN("}, 58, 57);
+        row({"PI", "(", ")", "^", deg ? "DEG" : "RAD", "删除"}, 124, 57);
+      } else {
+        row({"类别", "原单位", "目标", "互换"}, 58, 57);
+        row({"(", "清空", ")", "删除"}, 124, 57);
+      }
+      row({"7", "8", "9", "/", "清空"}, 190, 57);
+      row({"4", "5", "6", "*", "删除"}, 256, 57);
+      row({"1", "2", "3", "-", "返回"}, 322, 57);
+      row({"0", ".", "+", "^", calc ? "计算" : "换算"}, 388, 65, 4);
+      return;
+    }
+    if (page == Poem || page == Saying) {
+      if (hits.empty())
+        line("没有匹配条目", 218, 28);
+      else {
+        auto &r = book()[hits[idx]];
+        line(r.title, 108, 29, true);
+        line(hidden && page == Saying ? "？" : r.author, 166, 23);
+        if (!hidden) {
+          if (page == Poem) {
+            string part;
+            int y = 224;
+            for (auto &ch : wrap(r.body, 1)) {
+              part += ch;
+              if (ch == "。" || ch == "，" || ch == "？" || ch == "！") {
+                line(part, y, 26);
+                y += 39;
+                part.clear();
+              }
+            }
+          } else {
+            auto ls = wrap(r.body, 20);
+            for (size_t i = 0; i < ls.size(); i++)
+              line(ls[i], 236 + 36 * i, 23);
+          }
+        } else
+          line("试着背一背", 263, 27, true);
+        line(to_string(idx + 1) + " / " + to_string(hits.size()), 389, 21);
+      }
+      row({"上一条", "下一条"}, 69, 92);
+      row({hidden ? "揭晓" : "遮挡"}, 173, 88, 0);
+      row({"搜索", "全部"}, 273, 88);
+      row({"返回"}, 375, 77);
+      return;
+    }
+    if (page == Notes) {
+      line("笔记 " + to_string(slot + 1), 110, 29, true);
+      auto v = wrap(notes[slot].empty() ? "空白笔记" : notes[slot], 21);
+      for (int i = 0; i < min(5, int(v.size())); i++)
+        line(v[i], 170 + i * 36, 24);
+      line(status, 370, 21, true);
+      for (int j = 0; j < 4; j++) {
+        vector<string> keys;
+        for (int i = 0; i < 3; i++)
+          keys.push_back("#" + to_string(j * 3 + i));
+        row(keys, 60 + 66 * j, 58, slot - 3 * j);
+      }
+      row({"新建", "编辑", confirm ? "确认删除" : "删除笔记"}, 325, 60, 1);
+      row({"返回"}, 394, 60);
+      return;
+    }
+    bool prog = page == Program;
+    vector<string> view;
+    string s = input.substr(0, cursor) + "|" + input.substr(cursor);
+    istringstream in(s);
+    int current = 0;
+    for (string l; getline(in, l);) {
+      if (l.empty())
+        l = " ";
+      for (auto &part : wrap(l, prog ? 29 : 24)) {
+        if (part.find('|') != string::npos)
+          current = view.size();
+        view.push_back(part);
+      }
+    }
+    bool output = prog && !basic.output.empty();
+    int count = output ? 4 : 8, first = max(0, current - count + 1);
+    for (int i = first; i < min(first + count, int(view.size())); i++)
+      line(view[i], 100 + (i - first) * 35, prog ? 18 : 22, i == current);
+    if (output) {
+      int j = max(0, int(basic.output.size()) - 4);
+      for (int y = 248; j < int(basic.output.size()); j++, y += 32)
+        line(basic.output[j], y, 20, true);
+    }
+    line(status, 392, 19, true);
+    if (basic.running) {
+      row({"停止"}, 143, 154, 0);
+      return;
+    }
+    if (keyboard == 0 && !py.empty()) {
+      vector<string> v;
+      for (int i = offset; i < min(offset + 5, int(candidates.size())); i++)
+        v.push_back(candidates[i]);
+      v.push_back("换页");
+      row(v, 54, 53, 0);
+    } else if (prog)
+      row({"示例", "运行", "保存", "清空"}, 54, 53, 1);
+    else
+      row({"清空", page == Search ? "检索" : "保存"}, 54, 53, 1);
+    if (keyboard == 3) {
+      row({"LET ", "PRINT ", "IF ", " THEN "}, 117, 54);
+      row({"GOTO ", "END", "REM ", "STOP"}, 180, 54);
+      letters("0123456789", 243);
+    } else if (keyboard == 2) {
+      letters("1234567890", 117);
+      letters("+-*/^.=<>", 180);
+      row({"(", ")", "\"", "，", "。", "？", "！"}, 243);
+    } else {
+      letters(keyboard ? "QWERTYUIOP" : "qwertyuiop", 117);
+      letters(keyboard ? "ASDFGHJKL" : "asdfghjkl", 180);
+      letters(keyboard ? "ZXCVBNM" : "zxcvbnm", 243);
+    }
+    row({"左", "右", "空格", "换行", "删除"}, 307, 61);
+    row({"返回", "键盘",
+         page == Search ? "检索"
+         : prog         ? "运行"
+                        : "保存"},
+        380, 73, 2);
+  }
+} toolbox;

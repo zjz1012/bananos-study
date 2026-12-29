@@ -62,6 +62,7 @@ struct Zone {
 #include "hanzi.h"
 #include "mandarin.h"
 #include "training.h"
+#include "toolbox.h"
 struct App {
   bool quit = false, flip = false;
   int mode = -1, sel = 0, pos = 6, score = 0, total = 0, a = 8, b = 7, op = 0;
@@ -276,6 +277,17 @@ struct App {
     }
   }
   void onKey(Key k) {
+    if (toolbox.active) {
+      if (k == Key::B)
+        toolbox.act("返回");
+      return;
+    }
+    if (k == Key::SELECT && mode < 0 && !training.active && !chinese.active &&
+        !hanzi.active) {
+      toolbox.active = true;
+      toolbox.open(Toolbox::Home);
+      return;
+    }
     if (training.active) {
       if (k == Key::B)
         training.act("返回");
@@ -420,6 +432,15 @@ struct App {
     q.feedback = "原题不可用";
   }
   void onTouch(int x, int y) {
+    if (toolbox.active) {
+      toolbox.touch(x, y);
+      return;
+    }
+    if (mode < 0 && !training.active && !hanzi.active && !chinese.active &&
+        x >= 22 && x <= 240 && y >= 10 && y < 70) {
+      onKey(Key::SELECT);
+      return;
+    }
     if (training.active) {
       training.touch(x, y, true);
       if (training.retry) {
@@ -455,6 +476,10 @@ struct App {
       }
   }
   void render(Canvas &t, Canvas &c) {
+    if (toolbox.active) {
+      toolbox.render(t, c);
+      return;
+    }
     if (training.active) {
       training.render(t, c);
       return;
@@ -552,7 +577,8 @@ struct App {
       label(c, levels[deck], 100, 24, 27, accent);
       label(c, spell ? "补全拼写" : "单词复习", 320, 24, 26, C_INK);
     } else if (mode < 0) {
-      label(c, "选择学习项目", 174, 26, 26, C_INK);
+      c.box(22, 12, 218, 53, cardStyle(true));
+      label(c, "学习工具", 131, 25, 23, accent);
       c.box(405, 12, 210, 53, cardStyle(true));
       label(c, "R 强化练习", 510, 25, 23, accent);
     } else
@@ -623,7 +649,8 @@ int main(int argc, char **argv) {
     dir = filesystem::absolute(argv[0]).parent_path();
   auto cwd = filesystem::current_path();
   filesystem::current_path(dir);
-  if (!dict.load() ||
+  if (!toolbox.load(dir, argc > 1 && string(argv[1]) == "--test" ? cwd : dir) ||
+      !dict.load() ||
       !chinese.load(dir, argc > 1 && string(argv[1]) == "--test") ||
       !hanzi.load(dir, argc > 1 && string(argv[1]) == "--test")) {
     fprintf(stderr, "Missing study resources\n");
@@ -730,6 +757,7 @@ int main(int argc, char **argv) {
       app.onKey(Key::B);
       assert(app.quit);
 #include "training_test.inc"
+#include "toolbox_test.inc"
     }
     return 0;
   }
@@ -763,6 +791,8 @@ int main(int argc, char **argv) {
 
   bool dirty = true;
   while (!gQuit && !app.quit) {
+    if (toolbox.active && toolbox.tick())
+      dirty = true;
     if (training.active && (training.audio.tick() || training.pen.animation))
       dirty = true;
     if ((chinese.active || hanzi.active) &&

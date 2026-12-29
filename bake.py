@@ -12,6 +12,8 @@ records = []
 decks = [set() for _ in range(9)]
 chars = set(Path("study.cpp").read_text() + Path("mandarin.h").read_text())
 chars.update(Path("hanzi.h").read_text()+Path("training.h").read_text()+Path("practice_audio.h").read_text())
+for name in ("toolbox.h","engine.h","simple.tsv","classics.tsv","sayings.tsv"):
+    chars.update(Path(name).read_text())
 for source in ("lessons.tsv","cedict.tsv","hanzi.tsv","definitions.bin"):
     chars.update((out/source).read_text())
 with open("out/ecdict.csv", encoding="utf-8-sig") as source:
