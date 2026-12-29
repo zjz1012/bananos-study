@@ -69,6 +69,7 @@ struct Training {
     hint.clear();
     pen.reset();
     pen.guide = false;
+    diagnosis.clear();
     candidates.clear();
     chosen = 0;
     if (mode == Listen || mode == Repeat) {
@@ -83,6 +84,8 @@ struct Training {
           audio.model.push_back(
               wav->samples[int(i * double(wav->sample_rate) / 11025)]);
       }
+      if (mode == Repeat)
+        audio.demo = pitchTrace(audio.model, 11025);
     } else if (mode >= Write && mode <= Typing) {
       auto &r = lesson();
       word = r.word;
@@ -93,6 +96,30 @@ struct Training {
       word = list[result];
       hint = progress.cards.at(word).hint;
     }
+  }
+  string diagnosis;
+  string correction() {
+    auto &ref = strokes();
+    for (size_t i = 0; i < ref.size(); i++) {
+      string prefix = "第" + to_string(i + 1) + "笔";
+      if (i >= pen.ink.size())
+        return prefix + "未写";
+      auto why = checkStroke(ref[i], pen.ink[i]);
+      if (!why.empty())
+        return prefix + " " + strokeTip(why);
+    }
+    return pen.ink.size() > ref.size()
+               ? "多写了" + to_string(pen.ink.size() - ref.size()) + "笔"
+               : "笔顺与轨迹相符";
+  }
+  static string strokeTip(const string &why) {
+    if (why == "Follow to the end")
+      return "注意收笔";
+    if (why == "Try a smoother line")
+      return "减少折返";
+    if (why == "Follow the guide")
+      return "注意走势";
+    return "注意起笔";
   }
   void next() {
     if (mode <= Repeat)
@@ -174,6 +201,7 @@ struct Training {
   void act(string k) {
     if (k == "返回") {
       audio.clear();
+      pen.animation = 0;
       buttons.clear();
       if (mode == Menu)
         active = false;
@@ -235,8 +263,24 @@ struct Training {
                      : "已移除";
       return;
     }
+    if (mode == Write && k == "跟写") {
+      pen.reset();
+      pen.guide = true;
+      shown = false;
+      feedback.clear();
+      diagnosis.clear();
+      buttons.clear();
+      return;
+    }
+    if (mode == Write && k == "笔顺") {
+      pen.animation = nowMs();
+      return;
+    }
+    if (mode == Write && pen.guide && k == "提交")
+      return;
     if (k == "撤销" && !shown && !pen.ink.empty()) {
       pen.ink.pop_back();
+      feedback.clear();
       return;
     }
     if (k == "清空") {
@@ -272,6 +316,7 @@ struct Training {
     if (k == "提交") {
       if (mode == Write && !pen.ink.empty()) {
         int n = writingScore();
+        diagnosis = correction();
         mark(n >= 70 && strokes().size() == pen.ink.size());
         feedback = "SCORE  " + to_string(n) + " / 100";
       } else if (mode == Listen && !entry.empty())
@@ -287,13 +332,20 @@ struct Training {
       findChars();
   }
   void touch(int x, int y, bool up) {
-    if (mode == Write && !shown) {
+    if (mode == Write && !shown && !pen.animation) {
       if (!up) {
         pen.point(x, y);
         return;
       }
       if (!pen.pen.empty()) {
         pen.point(x, y);
+        if (pen.guide) {
+          pen.finish(strokes());
+          feedback = pen.ink.size() == strokes().size() ? "跟写完成"
+                     : pen.status == "Good stroke"      ? "正确"
+                                                        : strokeTip(pen.status);
+          return;
+        }
         if (pen.ink.size() < 48)
           pen.ink.push_back(move(pen.pen));
         pen.pen.clear();
@@ -392,23 +444,24 @@ struct Training {
       return;
     }
     if (mode == Repeat || mode == Tone) {
-      line(word, 116, 44, accent);
-      line(mode == Tone ? reading : hint, 188, 25, C_INK);
-      if (mode == Tone) {
+      line(word, 100, 38, accent);
+      line(mode == Tone ? reading : hint, 150, 22, C_INK);
+      drawPitch(t, audio.demo, 185, "MODEL", accent);
+      drawPitch(t, audio.user, 233, "YOU", C_INK);
+      string tip = audio.mic ? "正在录音" : audio.warning;
+      if (mode == Tone && tip.empty()) {
         int n = tone(audio.user);
         int expected = lesson().tones[0] - '0';
-        line(n ? "检测 " + to_string(n) + " 声   目标 " + to_string(expected) +
-                     " 声"
-               : "请录制单个音节",
-             247, 24, accent);
-        line(expected == 5   ? "轻声不判定"
-             : !n            ? "仅供声调参考"
-             : n == expected ? "走势相符"
-                             : "建议再听示范",
-             300, 22, C_INK);
-      } else
-        line(feedback, 270, 24, accent);
-      line(audio.status, 364, 17, C_MUTED);
+        tip = expected == 5 ? "轻声不判定"
+              : !n          ? "请录制单个音节"
+                            : "目标 " + to_string(expected) + " 声   检测 " +
+                                  to_string(n) + " 声";
+      }
+      line(tip.empty() ? feedback : tip, 295, 23, accent);
+      if (!audio.take.empty() && !audio.mic)
+        line("录音 " + to_string(audio.take.size() / 16) + " ms", 338, 18,
+             C_INK);
+      line(audio.status, 381, 17, C_MUTED);
       vector<string> a = {"示范", audio.mic ? "停止" : "录音",      "回放",
                           "对比", mode == Repeat ? "收藏" : "重试", "下一个"};
       for (int i = 0; i < 6; i++)
@@ -417,12 +470,29 @@ struct Training {
       return;
     }
     if (mode == Write) {
-      line(shown ? word : "听音写字", 120, 48, accent);
-      line(shown ? reading : hint, 205, 24, C_INK);
+      line(shown || pen.guide ? word : "听音写字", 120, 48, accent);
+      line(shown || pen.guide ? reading : hint, 205, 24, C_INK);
       line(feedback, 270, 29, accent);
       line(audio.status, 365, 20, C_MUTED);
-      pen.render(c, {}, accent);
+      if (pen.guide)
+        line("已写 " + to_string(pen.ink.size()) + " / " +
+                 to_string(strokes().size()) + " 笔",
+             320, 22, C_INK);
+      else if (shown)
+        line(diagnosis, 320, 22, C_INK);
+      if (pen.guide || pen.animation)
+        pen.render(c, strokes(), accent);
+      else
+        pen.render(c, {}, accent);
       string k[] = {"示范", "撤销", "清空", "提交", "下一个", "返回"};
+      if (shown || pen.guide) {
+        k[3] = "重试";
+        if (shown) {
+          k[1] = "跟写";
+          k[2] = "笔顺";
+        } else
+          k[0] = "笔顺";
+      }
       for (int i = 0; i < 6; i++)
         btn(k[i], 416, 68 + i * 65, 198, 57, i == 3);
       return;

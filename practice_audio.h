@@ -62,7 +62,37 @@ static int16_t decodeVoice(int value) {
   return std::copysign(
       (std::pow(256.0, std::abs(value) / 127.0) - 1) * 32767 / 255, value);
 }
+static void drawPitch(Canvas &t, const Contour &trace, int y, string name,
+                      uint32_t col) {
+  t.text(name, 58, y + 6, 18, C_MUTED, true);
+  t.fill(t.U(160), t.U(y + 36), t.U(409), t.U(1), C_RULE);
+  Point last{};
+  for (int i = 0; i < 96; i++) {
+    if (!trace[i]) {
+      last = {};
+      continue;
+    }
+    Point p{163 + i * 4,
+            y + 36 -
+                int(36 * clamp(log(trace[i] / 75.) / log(440. / 75), 0., 1.))};
+    segment(t, last.x ? last : p, p, 2, col);
+    last = p;
+  }
+}
 struct PracticeAudio {
+  std::string warning;
+  static std::string quality(const Samples &clip) {
+    size_t clipped = 0, loud = 0;
+    for (int sample : clip) {
+      clipped += std::abs(sample) >= 32700;
+      loud += std::abs(sample) >= 300;
+    }
+    if (loud < 320)
+      return "声音太轻，请靠近麦克风";
+    if (clipped * 100 >= clip.size())
+      return "录音削波，请离远一点";
+    return "";
+  }
   Samples model, take;
   Contour demo{}, user{};
   std::future<bool> player;
@@ -105,12 +135,14 @@ struct PracticeAudio {
       snd_pcm_close(mic);
       mic = nullptr;
     }
+    warning.clear();
     if (discard || take.size() < 3200) {
       take.clear();
       user = {};
       status = "Tap Record and speak";
       return;
     }
+    warning = quality(take);
     user = pitchTrace(take, 16000);
     status =
         std::any_of(user.begin(), user.end(), [](float f) { return f > 0; })
@@ -138,6 +170,7 @@ struct PracticeAudio {
                              SND_PCM_ACCESS_RW_INTERLEAVED, 1, 16000, 1,
                              160000) >= 0 &&
           snd_pcm_start(mic) >= 0) {
+        warning.clear();
         take.clear();
         user = {};
         started = nowMs();

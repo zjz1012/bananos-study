@@ -35,15 +35,42 @@
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   assert(training.audio.status == "Playback complete");
+  assert(!PracticeAudio::quality(Samples(4000, 0)).empty());
+  assert(!PracticeAudio::quality(Samples(4000, -32768)).empty());
+  training.audio.take.resize(16000);
+  for (int i = 0; i < 16000; i++)
+    training.audio.take[i] = 4000 * sin(i * 0.075);
+  training.audio.finish();
+  assert(training.audio.warning.empty());
+  assert(Training::tone(training.audio.user) == 1);
   shot("repeat");
   training.start(Training::Write);
   training.pen.ink = training.strokes();
   training.pen.ink.pop_back();
   assert(training.writingScore() < 100);
+  assert(training.correction().find("未写") != string::npos);
+  training.pen.ink = training.strokes();
+  training.pen.ink.front().clear();
+  assert(training.correction().find("起笔") != string::npos);
   training.pen.ink = training.strokes();
   assert(training.writingScore() == 100);
   training.act("提交");
   shot("writing-score");
+  training.act("笔顺");
+  assert(training.pen.animation);
+  training.act("跟写");
+  assert(training.pen.guide && training.pen.ink.empty());
+  training.pen.pen = {{0, 0}};
+  training.touch(0, 0, true);
+  assert(training.pen.ink.empty());
+  training.pen.pen = training.strokes().front();
+  training.touch(0, 0, true);
+  assert(training.pen.ink.size() == 1);
+  training.act("提交");
+  assert(!training.shown);
+  shot("guided-retry");
+  training.act("重试");
+  assert(!training.pen.guide && training.pen.ink.empty());
   training.start(Training::Typing);
   for (char ch : training.lesson().plain)
     training.act(string(1, ch));

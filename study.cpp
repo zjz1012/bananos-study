@@ -684,7 +684,7 @@ int main(int argc, char **argv) {
 
   bool dirty = true;
   while (!gQuit && !app.quit) {
-    if (training.active && training.audio.tick())
+    if (training.active && (training.audio.tick() || training.pen.animation))
       dirty = true;
     if ((chinese.active || hanzi.active) &&
         (chinese.sound.tick() || chinese.pad.animation || hanzi.pad.animation))
@@ -699,13 +699,15 @@ int main(int argc, char **argv) {
     std::vector<struct pollfd> pfds;
     for (int fd : fds)
       pfds.push_back({fd, POLLIN, 0});
-    int rc = poll(pfds.data(), pfds.size(),
-                  training.audio.busy() ? 25
-                  : (chinese.active || hanzi.active) &&
-                          (chinese.sound.busy() || chinese.pad.animation ||
-                           hanzi.pad.animation)
-                      ? 25
-                      : 500);
+    int rc = poll(
+        pfds.data(), pfds.size(),
+        (training.audio.busy() || (training.active && training.pen.animation))
+            ? 25
+        : (chinese.active || hanzi.active) &&
+                (chinese.sound.busy() || chinese.pad.animation ||
+                 hanzi.pad.animation)
+            ? 25
+            : 500);
     if (rc < 0) {
       if (errno == EINTR)
         continue;

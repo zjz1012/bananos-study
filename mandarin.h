@@ -429,26 +429,8 @@ struct Mandarin {
         line(r.py, 184, 30, C_INK);
         if (page == Speak) {
           line(r.english, 229, 23, C_INK);
-          auto graph = [&](const Contour &trace, int y, string name,
-                           uint32_t col) {
-            t.text(name, 58, y + 6, 18, C_MUTED, true);
-            t.fill(t.U(160), t.U(y + 36), t.U(409), t.U(1), C_RULE);
-            Point last{};
-            for (int i = 0; i < 96; i++) {
-              if (!trace[i]) {
-                last = {};
-                continue;
-              }
-              Point p{163 + i * 4,
-                      y + 36 -
-                          int(36 * clamp(log(trace[i] / 75.) / log(440. / 75),
-                                         0., 1.))};
-              segment(t, last.x ? last : p, p, 2, col);
-              last = p;
-            }
-          };
-          graph(sound.demo, 266, "MODEL", accent);
-          graph(sound.user, 323, "YOU", C_INK);
+          drawPitch(t, sound.demo, 266, "MODEL", accent);
+          drawPitch(t, sound.user, 323, "YOU", C_INK);
           line(sound.status, 384, 21, accent);
         } else {
           auto lines = wrap(r.english, 32);
