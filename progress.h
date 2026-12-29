@@ -13,6 +13,7 @@ struct Progress {
   map<string, Day> days;
   map<string, map<string, Day>> categories;
   map<string, int> selfChecks, groups, lapses;
+  int singleIndex = 0;
   string lastAnswer;
   bool passed = false;
   void assess(string key, bool known, long long now = time(nullptr)) {
@@ -46,7 +47,9 @@ struct Progress {
     ifstream f(p);
     string type, key;
     while (f >> type >> quoted(key)) {
-      if (type == "D") {
+      if (type == "P") {
+        f >> singleIndex;
+      } else if (type == "D") {
         auto &d = days[key];
         f >> d.attempts >> d.right >> d.seconds;
       } else if (type == "S") {
@@ -87,13 +90,14 @@ struct Progress {
       for (auto &[k, d] : items)
         f << "T " << quoted(date) << " " << quoted(k) << " " << d.attempts
           << " " << d.right << "\n";
+    f << "P " << quoted(string("single")) << " " << singleIndex << "\n";
     f.close();
     failed = !f || rename((path + ".tmp").c_str(), path.c_str());
   }
   void interact() {
     auto t = nowMs();
-    if (last && t - last < 60000) {
-      remainder += t - last;
+    if (last && t > last) {
+      remainder += min(60000LL, t - last);
       days[today()].seconds += remainder / 1000;
       remainder %= 1000;
     }

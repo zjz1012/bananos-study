@@ -4,7 +4,15 @@
   progress.path = "training-test.txt";
   app.onKey(Key::R);
   assert(training.active);
-  assert(training.single.size() >= 3500);
+  assert(training.single.size() == 3500);
+  training.start(Training::Write);
+  training.act("跳百字");
+  assert(training.cn == 100);
+  Progress position;
+  position.load(progress.path);
+  assert(position.singleIndex == 100);
+  progress.singleIndex = 0;
+  training.start(Training::Menu);
   for (auto &r : chinese.decks[7])
     assert(r.length > 500 && chinese.paths.count(r.chars.front()));
 
@@ -61,7 +69,12 @@
   training.pen.ink.front().clear();
   assert(training.correction().find("起笔") != string::npos);
   training.pen.ink = training.strokes();
-  assert(training.writingScore() == 100);
+  assert(training.writingScore() == 100 && training.structure() == 100);
+  for (auto &stroke : training.pen.ink)
+    for (auto &point : stroke)
+      point.x /= 2;
+  assert(training.structure() < 100);
+  training.pen.ink = training.strokes();
   training.act("提交");
   shot("writing-score");
   training.act("笔顺");
@@ -142,6 +155,9 @@
   shot("multi");
   training.act("单音节");
   training.start(Training::Stars);
+  training.act("批量");
+  training.act("设易混");
+  assert(progress.groups[training.word] == 2);
   training.act("分组");
   shot("groups");
   training.act("专项");

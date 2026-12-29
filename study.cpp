@@ -145,6 +145,13 @@ struct App {
   }
   int answer() { return op == 0 ? a + b : op == 1 ? a - b : a * b; }
   void act(string k) {
+    if (reviewing() && (k == "下一个" || k == "上一个" || k == "换词库" ||
+                        k == "前词库" || k == "一字母" || k == "二字母"))
+      return;
+    if (reviewing() && k == "返回") {
+      advance(false, true);
+      return;
+    }
     if (k == "返回") {
       zones.clear();
       if (mode == 1 && spell) {
@@ -309,6 +316,7 @@ struct App {
 
   void advance(bool consume, bool finish = false) {
     training.audio.clear();
+    chinese.locked = false;
     chinese.sound.clear();
     chinese.active = false;
     training.active = true;
@@ -335,6 +343,7 @@ struct App {
       return;
     }
     chinese.state.clear();
+    chinese.locked = true;
     training.feedback.clear();
     training.list = {review.front()};
     training.result = 0;
@@ -350,13 +359,17 @@ struct App {
       advance(false, true);
       return;
     }
-    if (progress.lastAnswer == review.front())
+    if (!returnAt && progress.lastAnswer == review.front())
       returnAt = nowMs() + 1300;
     else if ((training.active && training.mode == Training::Menu) ||
              (!training.active && !chinese.active && mode < 0))
       advance(false, true);
   }
   void onKey(Key k) {
+    if (reviewing() && k == Key::START) {
+      advance(true);
+      return;
+    }
     if (reviewing() && k == Key::B) {
       advance(false, true);
       return;
@@ -907,6 +920,14 @@ int main(int argc, char **argv) {
       dirty = true;
     if (dirty) {
       app.render(top, bot);
+      if (app.reviewing()) {
+        top.box(16, 7, 607, 50, cardStyle(false));
+        label(top,
+              app.returnAt ? (progress.passed ? "答对了" : "已记录错题")
+                           : "剩余 " + to_string(app.review.size()) +
+                                 "   START 跳过   B 退出",
+              320, 20, 22, C_INK);
+      }
       const uint32_t *screens[2] = {top.px, bot.px};
       disp.present(screens);
       dirty = false;

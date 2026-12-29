@@ -43,7 +43,7 @@ struct Training {
   }
   int statsPage = 0, statsView = 0, starGroup = 0;
   string starQuery;
-  bool filtering = false;
+  bool filtering = false, batch = false;
   bool multiTone = false, article = false, locked = false;
   int articleId = 0, syllablePage = 0;
   vector<string> articleChars;
@@ -152,6 +152,7 @@ struct Training {
   auto &strokes() { return chinese.paths.at(lesson().chars.front()); }
   void open(int d, int p) {
     init();
+    cn = clamp(progress.singleIndex, 0, max(0, int(single.size()) - 1));
     deck = d;
     pos = p;
     active = true;
@@ -159,6 +160,8 @@ struct Training {
     buttons.clear();
   }
   void start(Mode m) {
+    if (!locked && (m == Tone || m == Typing || m == Write))
+      cn = clamp(progress.singleIndex, 0, max(0, int(single.size()) - 1));
     mode = m;
     article = false;
     if (m == Stats)
@@ -450,7 +453,23 @@ struct Training {
         starQuery += k;
       return;
     }
+    if (mode == Stars && batch) {
+      if (k == "设重点" || k == "设易混" || k == "清分组") {
+        int group = k == "设重点" ? 1 : k == "设易混" ? 2 : 0;
+        for (auto &item : list)
+          progress.groups[item] = group;
+        progress.save();
+      }
+      batch = false;
+      start(Stars);
+      return;
+    }
     if (mode == Stars) {
+      if (k == "批量") {
+        batch = true;
+        buttons.clear();
+        return;
+      }
       if (k == "搜索") {
         filtering = true;
         buttons.clear();
@@ -522,8 +541,20 @@ struct Training {
       mark(entry == lesson().plain);
       return;
     }
+    if (!locked && k == "跳百字") {
+      cn = ((cn / 100 + 1) * 100) % single.size();
+      progress.singleIndex = cn;
+      progress.save();
+      load();
+      return;
+    }
     if (k == "下一个") {
       next();
+      if (!locked && (mode == Write || (mode == Tone && !multiTone) ||
+                      (mode == Typing && !phrase))) {
+        progress.singleIndex = cn;
+        progress.save();
+      }
       return;
     }
     if (k == "重试") {
@@ -547,6 +578,14 @@ struct Training {
     }
     if (k == "录音" || k == "停止") {
       audio.record();
+      return;
+    }
+    if (k == "归档" && mode == Errors && !list.empty() && kind().empty()) {
+      auto &card = progress.cards.at(list[result]);
+      card.error = false;
+      card.due = time(nullptr) + 86400;
+      progress.save();
+      start(Errors);
       return;
     }
     if (k == "移除") {
@@ -700,6 +739,15 @@ struct Training {
       btn("查找", 422, 355, 192, 80, true);
       return;
     }
+    if (mode == Stars && batch) {
+      line("批量分组", 145, 33, accent);
+      line("当前筛选共 " + to_string(list.size()) + " 个生词", 230, 25, C_INK);
+      btn("设重点", 22, 80, 290, 100);
+      btn("设易混", 325, 80, 290, 100);
+      btn("清分组", 22, 204, 593, 100);
+      btn("取消", 22, 335, 593, 100);
+      return;
+    }
     if (mode == Stars) {
       btn("搜索", 22, 8, 136, 56);
       btn(starGroup == 0   ? "全部"
@@ -811,10 +859,16 @@ struct Training {
       btn("记得", 326, 180, 290, 82, true);
       if (!kind().empty())
         btn("原题重练", 22, 275, 288, 82, true);
+      if (mode == Errors && kind().empty())
+        btn("归档", 22, 275, 288, 82);
       if (mode == Stars)
         btn("移除", 22, 275, 288, 82);
       btn("下一个", 326, 275, 290, 82);
-      btn("返回", 22, 377, 594, 76);
+      if (mode == Stars) {
+        btn("批量", 22, 377, 288, 76);
+        btn("返回", 326, 377, 290, 76);
+      } else
+        btn("返回", 22, 377, 594, 76);
       return;
     }
     if (mode == Repeat || mode == Tone) {
@@ -849,6 +903,10 @@ struct Training {
       return;
     }
     if (mode == Write) {
+      if (!locked)
+        btn("跳百字", 475, 7, 140, 54);
+      line(to_string(cn + 1) + " / " + to_string(single.size()), 91, 16,
+           C_MUTED);
       line(shown || pen.guide ? word : "听音写字", 120, 48, accent);
       line(shown || pen.guide ? reading : hint, 205, 24, C_INK);
       line(feedback, 270, 29, accent);

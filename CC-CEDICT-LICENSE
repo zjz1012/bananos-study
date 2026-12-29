@@ -7,3 +7,7 @@ cc-cedict.txt.gz is the original CC BY-SA 4.0 database. The derived
 cedict.tsv is distributed under the same CC BY-SA 4.0 license.
 Changes: normalized lookup keys, tone marks, simplified/traditional fields,
 and English gloss formatting. The license applies to the dictionary data.
+
+The additional group 7 rows of lessons.tsv in v0.3.1 use selected CC-CEDICT
+entries, joined to Unihan readings and local audio offsets. These rows are
+also available under CC BY-SA 4.0.

@@ -168,6 +168,9 @@ struct Toolbox {
       filter();
     }
     if (p == Program) {
+      for (int j = 0; j < int(examples.size()); ++j)
+        if (source == examples[j])
+          example = j;
       input = source;
       keyboard = 3;
     }
@@ -259,7 +262,7 @@ struct Toolbox {
         response += k;
       return;
     }
-    if (page == Program && k == "文件" && !basic.running) {
+    if (page == Program && k == "文件" && !basic.running && !guide) {
       switchProgram();
       return;
     }
@@ -595,7 +598,10 @@ struct Toolbox {
       row(v, y, 54);
     };
     t.text("BANANA / STUDY", 24, 22, 25, gold, true);
-    label(t, titles[page], 520, 22, 24, C_INK);
+    label(t,
+          page == Program ? "BASIC " + to_string(programSlot + 1) + "/6"
+                          : titles[page],
+          520, 22, 24, C_INK);
     t.box(20, 65, 600, 390, sheetStyle());
     t.box(35, 80, 570, 360, cardStyle(false));
     label(c,
@@ -666,7 +672,12 @@ struct Toolbox {
       else {
         auto &r = book()[hits[idx]];
         auto rows = pages();
-        line(r.title, 98, r.title.size() > 54 ? 18 : 25, true);
+        auto titleParts = wrap(r.title, 27);
+        if (titleParts.size() > 1) {
+          line(titleParts[0], 92, 19, true);
+          line(titleParts[1], 115, 19, true);
+        } else
+          line(r.title, 98, r.title.size() > 54 ? 18 : 25, true);
         line(hidden && page == Saying ? "？" : r.author, 144, 21);
         if (hidden)
           line("试着背一背", 261, 28, true);
@@ -731,6 +742,7 @@ struct Toolbox {
     }
     line(status, 392, 19, true);
     if (!basic.waiting.empty()) {
+      t.box(47, 343, 546, 39, cardStyle(false));
       line("INPUT " + basic.waiting + "  " + response + "_", 348, 23, true);
       row({"7", "8", "9"}, 70, 68);
       row({"4", "5", "6"}, 147, 68);

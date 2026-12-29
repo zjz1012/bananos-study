@@ -22,7 +22,7 @@ struct Mandarin {
   PracticeAudio sound;
 
   vector<Zone> buttons;
-  bool active = false;
+  bool active = false, locked = false;
   Lesson &word() { return decks[level][positions[level]]; }
   string title() { return level ? "HSK " + to_string(level) : "Daily talk"; }
   vector<uint32_t> characters() {
@@ -138,6 +138,9 @@ struct Mandarin {
     change(dictionary ? Search : Cards);
   }
   void action(string key) {
+    if (locked &&
+        (key == "Next" || key == "Prev" || key == "Deck" || key == "Deck-"))
+      return;
     if (!active)
       return;
     if (key == "Back") {
