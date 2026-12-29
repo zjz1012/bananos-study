@@ -256,6 +256,10 @@ struct App {
         progress.answer((spell ? "补全" + to_string(prefix) : "英文打字") +
                             "|" + target(),
                         string(card().meaning), input == expected);
+      if (reviewing()) {
+        msg = input == expected ? "答对了" : "再练一次";
+        return;
+      }
       if (input == expected) {
         bool audioOK = !spell || speak(string(card().word), false);
         score++;
@@ -276,7 +280,82 @@ struct App {
       msg.clear();
     }
   }
+  vector<string> review;
+  Training::Mode origin = Training::Menu;
+  int oldDeck = 0, oldPos = 0, oldPrefix = 1, oldLevel = 0;
+  array<int, 7> oldChinese{};
+  string oldState;
+  long long returnAt = 0;
+  bool reviewing() { return origin != Training::Menu; }
+  void beginReview() {
+    origin = training.mode;
+    oldDeck = deck;
+    oldPos = pos;
+    oldPrefix = prefix;
+    oldState = appState();
+    oldLevel = chinese.level;
+    copy_n(chinese.positions, 7, oldChinese.begin());
+    review.clear();
+    for (int i = 0; i < int(training.list.size()); i++) {
+      string s = training.list[(i + training.result) % training.list.size()];
+      if (origin == Training::Stars)
+        s = "听写|" + s;
+      if (s.find('|') != string::npos)
+        review.push_back(s);
+    }
+    advance(false);
+  }
+  string appState() { return chinese.state; }
+  void advance(bool consume, bool finish = false) {
+    training.audio.clear();
+    chinese.sound.clear();
+    chinese.active = false;
+    training.active = true;
+    training.pen.animation = 0;
+    mode = -1;
+    spell = false;
+    deck = oldDeck;
+    pos = oldPos;
+    prefix = oldPrefix;
+    reset();
+    zones.clear();
+    chinese.level = oldLevel;
+    copy(oldChinese.begin(), oldChinese.end(), chinese.positions);
+    chinese.state = oldState;
+    returnAt = 0;
+    progress.lastAnswer.clear();
+    if (consume && !review.empty())
+      review.erase(review.begin());
+    if (finish || review.empty()) {
+      training.start(origin);
+      origin = Training::Menu;
+      review.clear();
+      return;
+    }
+    chinese.state.clear();
+    training.list = {review.front()};
+    training.result = 0;
+    training.word = review.front().substr(review.front().find('|') + 1);
+    retryQuestion();
+    if (training.feedback == "原题不可用")
+      advance(false, true);
+  }
+  void afterInput() {
+    if (!reviewing())
+      return;
+    if (progress.lastAnswer == review.front())
+      returnAt = nowMs() + 1300;
+    else if ((training.active && training.mode == Training::Menu) ||
+             (!training.active && !chinese.active && mode < 0))
+      advance(false, true);
+  }
   void onKey(Key k) {
+    if (reviewing() && k == Key::B) {
+      advance(false, true);
+      return;
+    }
+    if (returnAt)
+      return;
     if (toolbox.active) {
       if (k == Key::B)
         toolbox.act("返回");
@@ -432,6 +511,8 @@ struct App {
     q.feedback = "原题不可用";
   }
   void onTouch(int x, int y) {
+    if (returnAt)
+      return;
     if (toolbox.active) {
       toolbox.touch(x, y);
       return;
@@ -445,7 +526,7 @@ struct App {
       training.touch(x, y, true);
       if (training.retry) {
         training.retry = false;
-        retryQuestion();
+        beginReview();
       }
       return;
     }
@@ -797,6 +878,10 @@ int main(int argc, char **argv) {
 
   bool dirty = true;
   while (!gQuit && !app.quit) {
+    if (app.returnAt && nowMs() >= app.returnAt) {
+      app.advance(true);
+      dirty = true;
+    }
     if (toolbox.active && toolbox.tick())
       dirty = true;
     if (training.active && (training.audio.tick() || training.pen.animation))
@@ -850,12 +935,20 @@ int main(int argc, char **argv) {
           }
           return;
         }
-        if (ev.type == InputEvent::TOUCH_UP || ev.type == InputEvent::PRESS)
-          progress.interact();
+        if (ev.type == InputEvent::TOUCH_UP || ev.type == InputEvent::PRESS) {
+          if ((toolbox.active && toolbox.page != Toolbox::Poem &&
+               toolbox.page != Toolbox::Saying) ||
+              (!toolbox.active && !training.active && !chinese.active &&
+               !hanzi.active && app.mode < 0))
+            progress.last = 0;
+          else
+            progress.interact();
+        }
         if (ev.type == InputEvent::TOUCH_UP)
           app.onTouch((int)std::lround(ev.x / sc), (int)std::lround(ev.y / sc));
         else if (ev.type == InputEvent::PRESS)
           app.onKey(ev.key);
+        app.afterInput();
         dirty = true;
       });
     }

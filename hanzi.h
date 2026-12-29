@@ -20,7 +20,7 @@ struct HanziApp {
   bool loaded = false;
   string index;
   vector<Row> rows;
-  map<string, string> simpleGloss, wikiGloss;
+  map<string, string> simpleGloss, wikiGloss, extraGloss;
   ifstream body;
   map<unsigned, vector<int>> byChar;
   vector<string> radicals;
@@ -91,6 +91,14 @@ struct HanziApp {
         wikiGloss[row.substr(0, tab)] = row.substr(tab + 1);
     }
     if (!simpleGloss.count("水") || wikiGloss.empty())
+      return false;
+    ifstream extra(dir / "supplement.tsv");
+    for (string line; getline(extra, line);) {
+      auto i = line.find('\t');
+      if (i != string::npos)
+        extraGloss.emplace(line.substr(0, i), line.substr(i + 1));
+    }
+    if (extraGloss.size() < 70000)
       return false;
     body.open(dir / "definitions.bin", ios::binary);
     ifstream in(dir / "hanzi.tsv", ios::binary | ios::ate);
@@ -186,6 +194,8 @@ struct HanziApp {
     else if (auto it = wikiGloss.find(string(r.original));
              it != wikiGloss.end())
       text = "【简体参考·维基词典】" + it->second + "\n【繁体原文】\n" + text;
+    else if (auto it = extraGloss.find(string(r.word)); it != extraGloss.end())
+      text = "【简体参考义】" + it->second + "\n【繁体原文】\n" + text;
     istringstream f(text);
     string s;
     while (getline(f, s)) {

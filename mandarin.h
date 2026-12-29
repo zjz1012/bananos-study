@@ -11,7 +11,7 @@ struct Lesson {
 struct Mandarin {
   enum Page { Cards, Write, Speak, Spell, Tones, Search };
   Page page = Cards;
-  vector<Lesson> decks[7];
+  vector<Lesson> decks[8];
   int level = 0, positions[7] = {};
   map<unsigned, vector<Stroke>> paths;
   ifstream file;
@@ -66,7 +66,7 @@ struct Mandarin {
       istringstream row(line);
       int group;
       Lesson r;
-      if (!(row >> group) || group < 0 || group > 6)
+      if (!(row >> group) || group < 0 || group > 7)
         return false;
       row.get();
       for (auto field : {&r.word, &r.py, &r.english, &r.plain, &r.tones})

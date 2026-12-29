@@ -34,11 +34,14 @@ struct Training {
         if (r.chars.size() > 1 && r.plain.size() <= 32)
           phrases.emplace_back(l, i);
       }
-    for (int l = 1; l <= 6; l++)
+    for (int l = 1; l <= 7; l++)
       for (int i = 0; i < int(chinese.decks[l].size()); i++)
         if (chinese.decks[l][i].chars.size() == 1)
           single.emplace_back(l, i);
   }
+  int statsPage = 0, statsView = 0, starGroup = 0;
+  string starQuery;
+  bool filtering = false;
   bool retry = false, phrase = false;
   pair<int, int> phraseIndex = {0, 0};
   vector<pair<int, int>> phrases;
@@ -63,6 +66,8 @@ struct Training {
   }
   void start(Mode m) {
     mode = m;
+    if (m == Stats)
+      statsPage = statsView = 0;
     if (m == Typing) {
       began = nowMs();
       typed = attempts = correctCount = 0;
@@ -72,7 +77,8 @@ struct Training {
     result = 0;
     if (m >= Stars && m <= Due)
       for (auto &[k, v] : progress.cards)
-        if (m == Stars    ? v.star
+        if (m == Stars    ? v.star && k.find(starQuery) != string::npos &&
+                                (!starGroup || progress.groups[k] == starGroup)
             : m == Errors ? v.error
                           : v.due <= time(nullptr))
           list.push_back(k);
@@ -251,6 +257,52 @@ struct Training {
     feedback = correct ? "答对了" : "再练一次";
   }
   void act(string k) {
+    if (filtering) {
+      if (k == "查找" || k == "返回") {
+        filtering = false;
+        start(Stars);
+      } else if (k == "删除") {
+        if (!starQuery.empty())
+          starQuery.pop_back();
+      } else if (k == "清空")
+        starQuery.clear();
+      else if (k.size() == 1 && starQuery.size() < 20)
+        starQuery += k;
+      return;
+    }
+    if (mode == Stars) {
+      if (k == "搜索") {
+        filtering = true;
+        buttons.clear();
+        return;
+      }
+      if (k == "全部" || k == "重点" || k == "易混") {
+        starGroup = (starGroup + 1) % 3;
+        start(Stars);
+        return;
+      }
+      if (k == "分组" && !list.empty()) {
+        int &g = progress.groups[word];
+        g = (g + 1) % 3;
+        progress.save();
+        start(Stars);
+        return;
+      }
+    }
+    if (mode == Stats && k != "返回") {
+      if (k == "切换") {
+        statsView = (statsView + 1) % 3;
+        statsPage = 0;
+      }
+      if (k == "上页" && statsPage)
+        statsPage--;
+      if (k == "下页" &&
+          (statsPage + 1) * 6 <
+              int(statsView == 1 ? progress.categories[progress.today()].size()
+                                 : progress.days.size()))
+        statsPage++;
+      return;
+    }
     if (k == "返回") {
       audio.clear();
       pen.animation = 0;
@@ -273,6 +325,10 @@ struct Training {
       return;
     if (audio.player.valid())
       return;
+    if (k == "专项" && mode == Stars) {
+      retry = true;
+      return;
+    }
     if (k == "原题重练") {
       retry = true;
       return;
@@ -364,7 +420,7 @@ struct Training {
       return;
     }
     if (k == "记得" || k == "忘了") {
-      progress.answer(list[result], hint, k == "记得");
+      progress.assess(list[result], k == "记得");
       list.erase(list.begin() + result);
       if (result >= int(list.size()))
         result = 0;
@@ -447,7 +503,38 @@ struct Training {
     label(t, names[mode], 531, 23, 23, C_INK);
     t.box(20, 65, 600, 390, sheetStyle());
     t.box(36, 82, 568, 350, cardStyle(false));
-    label(c, names[mode], 320, 20, 27, C_INK);
+    if (filtering) {
+      line("生词检索", 140, 30, accent);
+      line(starQuery + "_", 230, 24, C_INK);
+      int y = 70;
+      for (string keys : {"qwertyuiop", "asdfghjkl", "zxcvbnm"}) {
+        int x = 320 - 30 * int(keys.size());
+        for (char ch : keys) {
+          btn(string(1, ch), x + 2, y, 56, 75);
+          x += 60;
+        }
+        y += 88;
+      }
+      btn("删除", 22, 355, 185, 80);
+      btn("清空", 222, 355, 185, 80);
+      btn("查找", 422, 355, 192, 80, true);
+      return;
+    }
+    if (mode == Stars) {
+      btn("搜索", 22, 8, 136, 56);
+      btn(starGroup == 0   ? "全部"
+          : starGroup == 1 ? "重点"
+                           : "易混",
+          175, 8, 136, 56);
+      btn("分组", 328, 8, 136, 56);
+      btn("专项", 481, 8, 135, 56, true);
+      if (!list.empty())
+        line(progress.groups[word] == 1   ? "重点"
+             : progress.groups[word] == 2 ? "易混"
+                                          : "未分组",
+             100, 19, C_MUTED);
+    } else
+      label(c, names[mode], 320, 20, 27, C_INK);
     if (mode == Menu || mode == Stats) {
       auto d = progress.days[progress.today()];
       int due = 0, bad = 0;
@@ -471,15 +558,53 @@ struct Training {
           btn(names[i + 1], 21 + 201 * (i % 3), 68 + 104 * (i / 3), 191, 92,
               i == 7);
       else {
-        int y = 69;
-        for (auto it = progress.days.rbegin();
-             it != progress.days.rend() && y < 370; ++it, y += 45) {
-          auto &v = it->second;
-          c.text(it->first + "    " + to_string(v.right) + " / " +
-                     to_string(v.attempts) + "    " +
-                     to_string(v.seconds / 60) + " min",
-                 320, y, 23, C_INK, true, 1);
-        }
+        line("今日自评 " + to_string(progress.selfChecks[progress.today()]) +
+                 " 次",
+             335, 18, C_MUTED);
+        int y = 56, skip = statsPage * 6;
+        if (statsView == 1) {
+          for (auto &[k, v] : progress.categories[progress.today()]) {
+            if (skip-- > 0)
+              continue;
+            if (y > 284)
+              break;
+            label(c,
+                  k + "   " + to_string(v.right) + " / " +
+                      to_string(v.attempts),
+                  320, y, 22, C_INK);
+            y += 42;
+          }
+        } else
+          for (auto it = progress.days.rbegin();
+               it != progress.days.rend() && y < 305; ++it) {
+            if (skip-- > 0)
+              continue;
+            if (statsView == 2) {
+              auto &v = it->second;
+              int pct = v.attempts ? 100 * v.right / v.attempts : 0;
+              label(c, it->first, 133, y, 20, C_INK);
+              c.fill(c.U(248), c.U(y + 4), c.U(3 * pct), c.U(13), accent);
+              label(c, to_string(pct) + "%", 579, y, 18, C_INK);
+              y += 42;
+              continue;
+            }
+            auto &v = it->second;
+            c.text(it->first + "    " + to_string(v.right) + " / " +
+                       to_string(v.attempts) + "    " +
+                       to_string(v.seconds / 60) + " min",
+                   320, y, 23, C_INK, true, 1);
+            y += 42;
+          }
+        label(c,
+              statsView == 0   ? "日期   答对 / 提交   分钟"
+              : statsView == 1 ? "今日分类"
+                               : "历史正确率",
+              320, 310, 20, accent);
+        btn("上页", 22, 342, 188, 48);
+        btn("切换", 223, 342, 188, 48, true);
+        btn("下页", 424, 342, 188, 48);
+        btn("返回", 22, 397, 590, 58);
+        return;
       }
       btn("返回", 22, 390, 594, 66);
       return;

@@ -19,6 +19,46 @@ struct Toolbox {
   filesystem::path folder;
   desk::Basic basic;
   string notes[12], source;
+  int programSlot = 0, leaf = 0;
+  bool explain = false, advanced = false;
+  map<string, string> intro;
+  string response;
+  double memory = 0;
+  vector<string> history;
+  int historyPos = 0;
+  void switchProgram() {
+    if (dirty && !save(-1, input))
+      return;
+    programSlot = (programSlot + 1) % 6;
+    ifstream in(file(-1));
+    ostringstream text;
+    text << in.rdbuf();
+    source = in ? text.str() : "";
+    open(Program);
+    status = "程序 " + to_string(programSlot + 1);
+  }
+  vector<string> pages() {
+    vector<string> rows;
+    if (hits.empty())
+      return rows;
+    auto &r = book()[hits[idx]];
+    if (explain)
+      return wrap(intro.at(r.body), 22);
+    if (page == Saying)
+      return wrap(r.body, 22);
+    string part;
+    for (auto &ch : wrap(r.body, 1)) {
+      part += ch;
+      if (ch == "。" || ch == "！" || ch == "？" || ch == "；" || ch == "，" ||
+          part.size() >= 60) {
+        rows.push_back(part);
+        part.clear();
+      }
+    }
+    if (!part.empty())
+      rows.push_back(part);
+    return rows;
+  }
   vector<string> examples = {
       "10 PRINT \"HELLO\"\n20 END",
       "10 LET A=1\n20 PRINT A*A\n30 LET A=A+1\n40 IF A<6 THEN 20\n50 END",
@@ -29,10 +69,25 @@ struct Toolbox {
                            "古诗词",   "歇后语",     "电子记事本",
                            "编辑笔记", "BASIC",      "搜索"};
   filesystem::path file(int i) {
-    return folder / (i < 0 ? "learn.bas" : "note-" + to_string(i) + ".txt");
+    return folder /
+           (i < 0 ? (programSlot ? "learn-" + to_string(programSlot) + ".bas"
+                                 : string("learn.bas"))
+                  : "note-" + to_string(i) + ".txt");
   }
   bool load(filesystem::path dir, filesystem::path data) {
     folder = data;
+    ifstream guideFile(dir / "poem-notes.tsv");
+    vector<string> guides;
+    for (string s; getline(guideFile, s);) {
+      auto t = s.find('\t');
+      if (t != string::npos)
+        guides.push_back("译文 " + s.substr(t + 1));
+    }
+    for (auto &s : guides) {
+      auto t = s.find('\t');
+      if (t != string::npos)
+        s.replace(t, 1, " 注释 ");
+    }
     auto read = [&](string name, vector<Text> &dst) {
       dst.clear();
       ifstream in(dir / name);
@@ -55,7 +110,12 @@ struct Toolbox {
     }
     if (source.empty())
       source = examples[0];
-    return read("classics.tsv", poems) && read("sayings.tsv", sayings);
+    if (!read("classics.tsv", poems) || !read("sayings.tsv", sayings) ||
+        guides.size() != 24 || poems.size() < 300 || sayings.size() < 1000)
+      return false;
+    for (size_t i = 0; i < guides.size(); i++)
+      intro[poems[i].body] = guides[i];
+    return true;
   }
   bool save(int i, string s) {
     auto dest = file(i);
@@ -74,6 +134,8 @@ struct Toolbox {
   }
   vector<Text> &book() { return library == Poem ? poems : sayings; }
   void filter() {
+    leaf = 0;
+    explain = false;
     idx = 0;
     hits.clear();
     for (int i = 0; i < int(book().size()); i++) {
@@ -88,6 +150,9 @@ struct Toolbox {
     candidates.clear();
   }
   void open(Page p) {
+    leaf = 0;
+    explain = false;
+    response.clear();
     guide = false;
     page = p;
     buttons.clear();
@@ -162,7 +227,9 @@ struct Toolbox {
     try {
       for (int i = 0; i < 12 && basic.running; i++)
         basic.step();
-      status = basic.running ? "运行中 " + to_string(basic.pc) : "运行结束";
+      status = !basic.waiting.empty() ? "请输入数值"
+               : basic.running        ? "运行中 " + to_string(basic.pc)
+                                      : "运行结束";
     } catch (const exception &e) {
       status = "第" + to_string(basic.pc) + "行 " + e.what();
       basic.running = false;
@@ -171,6 +238,31 @@ struct Toolbox {
   }
   void act(string k) {
     using namespace desk;
+    if (!basic.waiting.empty()) {
+      if (k == "返回" || k == "停止") {
+        basic = {};
+        response.clear();
+        status = "已停止";
+      } else if (k == "删除") {
+        if (!response.empty())
+          response.pop_back();
+      } else if (k == "确认") {
+        try {
+          basic.supply(response);
+          response.clear();
+          tick();
+        } catch (const exception &) {
+          status = "请重新输入";
+          response.clear();
+        }
+      } else if (k.size() == 1 && response.size() < 16)
+        response += k;
+      return;
+    }
+    if (page == Program && k == "文件" && !basic.running) {
+      switchProgram();
+      return;
+    }
     if (basic.running) {
       if (k == "停止" || k == "返回") {
         basic.running = false;
@@ -215,6 +307,12 @@ struct Toolbox {
           open(Page(i));
       return;
     }
+    if (page == Notes && k == "搜索") {
+      library = Notes;
+      query.clear();
+      open(Search);
+      return;
+    }
     if (page == Notes) {
       if (k == "删除笔记") {
         confirm = true;
@@ -243,6 +341,20 @@ struct Toolbox {
       return;
     }
     if (page == Poem || page == Saying) {
+      if (k == "翻页") {
+        leaf = (leaf + 1) % max(1, int((pages().size() + 4) / 5));
+        return;
+      }
+      if (k == "译注" || k == "原文") {
+        explain = !explain;
+        hidden = false;
+        leaf = 0;
+        return;
+      }
+      if (k == "下一条" || k == "上一条") {
+        leaf = 0;
+        explain = false;
+      }
       if (k == "搜索") {
         open(Search);
         return;
@@ -283,10 +395,51 @@ struct Toolbox {
     }
     if (page == Calc || page == Units) {
       auto &u = groups[g].units;
+      if (k == "扩展" || k == "常用") {
+        advanced = !advanced;
+        return;
+      }
+      if (k == "历史") {
+        if (history.empty()) {
+          status = "暂无记录";
+          return;
+        }
+        historyPos = (historyPos + 1) % history.size();
+        input = history[historyPos];
+        cursor = input.size();
+        status = "已调出";
+        return;
+      }
+      if (k == "MR") {
+        put("(" + number(memory) + ")");
+        return;
+      }
+      if (k == "MC") {
+        memory = 0;
+        status = "M = 0";
+        return;
+      }
+      if (k == "M+" || k == "M-") {
+        try {
+          double x =
+              memory + (k == "M+" ? 1 : -1) * Expr{input, 0, {}, deg}.eval();
+          status = "M = " + number(x);
+          memory = x;
+        } catch (const exception &e) {
+          status = e.what();
+        }
+        return;
+      }
       if (k == "计算" || k == "换算") {
         try {
           double x = Expr{input, 0, {}, deg}.eval();
           status = number(page == Calc ? x : convert(g, a, b, x));
+          if (page == Calc) {
+            history.insert(history.begin(), input);
+            if (history.size() > 20)
+              history.pop_back();
+            historyPos = history.size() - 1;
+          }
         } catch (const exception &e) {
           status = e.what();
         }
@@ -312,6 +465,19 @@ struct Toolbox {
     if (k == "检索") {
       if (!py.empty()) {
         status = "请先选字";
+        return;
+      }
+      if (library == Notes) {
+        for (int j = 1; j <= 12; j++) {
+          int i = (slot + j) % 12;
+          if (!notes[i].empty() && notes[i].find(input) != string::npos) {
+            slot = i;
+            open(Notes);
+            status = "已定位";
+            return;
+          }
+        }
+        status = "没有匹配笔记";
         return;
       }
       query = input;
@@ -478,9 +644,12 @@ struct Toolbox {
       for (int i = start; i < int(lines.size()); i++)
         line(lines[i], 182 + 34 * (i - start), 19);
       line(status, 327, 25, true);
-      if (calc) {
+      if (calc && advanced) {
+        row({"ASIN(", "ACOS(", "ATAN(", "!", "历史"}, 58, 57);
+        row({"MC", "MR", "M+", "M-", ")", "常用"}, 124, 57);
+      } else if (calc) {
         row({"SIN(", "COS(", "TAN(", "SQRT(", "LOG(", "LN("}, 58, 57);
-        row({"PI", "(", ")", "ABS(", deg ? "DEG" : "RAD", "00"}, 124, 57);
+        row({"PI", "(", ")", "ABS(", deg ? "DEG" : "RAD", "扩展"}, 124, 57);
       } else {
         row({"类别", "原单位", "目标", "互换"}, 58, 57);
         row({"(", "00", ")", "PI"}, 124, 57);
@@ -496,37 +665,30 @@ struct Toolbox {
         line("没有匹配条目", 218, 28);
       else {
         auto &r = book()[hits[idx]];
-        line(r.title, 108, 29, true);
-        line(hidden && page == Saying ? "？" : r.author, 166, 23);
-        if (!hidden) {
-          if (page == Poem) {
-            string part;
-            int y = 224;
-            for (auto &ch : wrap(r.body, 1)) {
-              part += ch;
-              if (ch == "。" || ch == "，" || ch == "？" || ch == "！") {
-                line(part, y, 26);
-                y += 39;
-                part.clear();
-              }
-            }
-          } else {
-            auto ls = wrap(r.body, 20);
-            for (size_t i = 0; i < ls.size(); i++)
-              line(ls[i], 236 + 36 * i, 23);
-          }
-        } else
-          line("试着背一背", 263, 27, true);
-        line(to_string(idx + 1) + " / " + to_string(hits.size()), 389, 21);
+        auto rows = pages();
+        line(r.title, 98, r.title.size() > 54 ? 18 : 25, true);
+        line(hidden && page == Saying ? "？" : r.author, 144, 21);
+        if (hidden)
+          line("试着背一背", 261, 28, true);
+        else
+          for (int j = 0; j < 5 && leaf * 5 + j < int(rows.size()); j++)
+            line(rows[leaf * 5 + j], 193 + j * 36, 23);
+        line(to_string(idx + 1) + " / " + to_string(hits.size()) + "     页 " +
+                 to_string(leaf + 1) + " / " + to_string((rows.size() + 4) / 5),
+             389, 21);
       }
       row({"上一条", "下一条"}, 69, 92);
-      row({hidden ? "揭晓" : "遮挡"}, 173, 88, 0);
+      vector<string> actions = {hidden ? "揭晓" : "遮挡", "翻页"};
+      if (page == Poem && !hits.empty() && intro.count(book()[hits[idx]].body))
+        actions.push_back(explain ? "原文" : "译注");
+      row(actions, 173, 88, 0);
       row({"搜索", "全部"}, 273, 88);
       row({"返回"}, 375, 77);
       return;
     }
     if (page == Notes) {
-      line("笔记 " + to_string(slot + 1), 110, 29, true);
+      auto title = notes[slot].substr(0, notes[slot].find('\n'));
+      line("笔记 " + to_string(slot + 1) + "  " + title, 110, 23, true);
       string preview = notes[slot];
       replace(preview.begin(), preview.end(), '\n', ' ');
       auto v = wrap(preview.empty() ? "空白笔记" : preview, 21);
@@ -539,7 +701,8 @@ struct Toolbox {
           keys.push_back("#" + to_string(j * 3 + i));
         row(keys, 60 + 66 * j, 58, slot - 3 * j);
       }
-      row({"新建", "编辑", confirm ? "确认删除" : "删除笔记"}, 325, 60, 1);
+      row({"新建", "编辑", "搜索", confirm ? "确认删除" : "删除笔记"}, 325, 60,
+          1);
       row({"返回"}, 394, 60);
       return;
     }
@@ -567,6 +730,15 @@ struct Toolbox {
         line(basic.output[j], y, 20, true);
     }
     line(status, 392, 19, true);
+    if (!basic.waiting.empty()) {
+      line("INPUT " + basic.waiting + "  " + response + "_", 348, 23, true);
+      row({"7", "8", "9"}, 70, 68);
+      row({"4", "5", "6"}, 147, 68);
+      row({"1", "2", "3"}, 224, 68);
+      row({"-", "0", "."}, 301, 68);
+      row({"停止", "删除", "确认"}, 378, 68, 2);
+      return;
+    }
     if (basic.running) {
       row({"停止"}, 143, 154, 0);
       return;
@@ -578,12 +750,12 @@ struct Toolbox {
       v.push_back("换页");
       row(v, 54, 53, 0);
     } else if (prog)
-      row({"示例", "讲解", "保存", "清空"}, 54, 53, 1);
+      row({"文件", "示例", "讲解", "保存", "清空"}, 54, 53, 1);
     else
       row({"清空", page == Search ? "检索" : "保存"}, 54, 53, 1);
     if (keyboard == 3) {
-      row({"LET ", "PRINT ", "IF ", " THEN "}, 117, 54);
-      row({"GOTO ", "END", "REM ", "STOP"}, 180, 54);
+      row({"LET ", "PRINT ", "IF ", " THEN ", "INPUT "}, 117, 54);
+      row({"GOTO ", "END", "FOR ", " TO ", "NEXT ", " STEP "}, 180, 54);
       letters("0123456789", 243);
     } else if (keyboard == 2) {
       letters("1234567890", 117);

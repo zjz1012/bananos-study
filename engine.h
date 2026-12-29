@@ -60,6 +60,13 @@ struct Expr {
       if (!eat(')'))
         throw runtime_error("缺少右括号");
       double t = degrees ? x * pi / 180 : x;
+      double scale = degrees ? 180 / pi : 1;
+      if (n == "ASIN" && abs(x) <= 1)
+        return asin(x) * scale;
+      if (n == "ACOS" && abs(x) <= 1)
+        return acos(x) * scale;
+      if (n == "ATAN")
+        return atan(x) * scale;
       if (n == "SIN")
         return sin(t);
       if (n == "COS")
@@ -91,6 +98,14 @@ struct Expr {
     if (eat('+'))
       return power();
     double x = atom();
+    while (eat('!')) {
+      if (!isfinite(x) || x < 0 || floor(x) != x || x > 170)
+        throw runtime_error("阶乘限整数零到一百七十");
+      double p = 1;
+      for (int n = 2; n <= int(x); n++)
+        p *= n;
+      x = p;
+    }
     return eat('^') ? pow(x, power()) : x;
   }
   double product() {
@@ -167,7 +182,22 @@ struct Basic {
   map<string, double> vars;
   vector<string> output;
   int pc = 0;
+  struct Loop {
+    string var;
+    double limit, step;
+    int start, body, end;
+  };
+  vector<Loop> loops;
+  map<int, int> ends;
+  string waiting;
   bool running = false;
+  void supply(string text) {
+    if (waiting.empty())
+      return;
+    vars[waiting] = Expr{text}.eval();
+    waiting.clear();
+    running = pc != 0;
+  }
   void start(const string &source) {
     *this = Basic{};
     istringstream in(source);
@@ -183,6 +213,22 @@ struct Basic {
     }
     if (code.empty())
       throw runtime_error("程序为空");
+    vector<pair<int, string>> nest;
+    for (auto &[num, stmt] : code) {
+      istringstream f(stmt);
+      string op, var;
+      f >> op >> var;
+      if (op == "FOR")
+        nest.emplace_back(num, var.substr(0, 1));
+      if (op == "NEXT") {
+        if (nest.empty() || (!var.empty() && var != nest.back().second))
+          throw runtime_error("NEXT 不匹配 " + to_string(num));
+        ends[nest.back().first] = num;
+        nest.pop_back();
+      }
+    }
+    if (!nest.empty())
+      throw runtime_error("缺少 NEXT " + to_string(nest.back().first));
     pc = code.begin()->first;
     running = true;
   }
@@ -202,7 +248,44 @@ struct Basic {
     auto val = [&](string s) { return Expr{s, 0, vars}.eval(); };
     if (op == "END" || op == "STOP")
       dest = 0;
-    else if (op == "PRINT") {
+    else if (op == "INPUT") {
+      if (arg.size() != 1 || arg[0] < 'A' || arg[0] > 'Z')
+        throw runtime_error("输入变量错误");
+      waiting = arg;
+    } else if (op == "FOR") {
+      auto eq = arg.find('='), to = arg.find(" TO "), st = arg.find(" STEP ");
+      if (to == string::npos || eq >= to || st <= to)
+        throw runtime_error("检查循环");
+      Expr lhs{arg.substr(0, eq)};
+      string n = lhs.name();
+      lhs.space();
+      if (n.size() != 1 || lhs.i != lhs.s.size())
+        throw runtime_error("检查变量");
+      double begin = val(arg.substr(eq + 1, to - eq - 1)),
+             limit = val(arg.substr(to + 4, st - to - 4)),
+             step = st == string::npos ? 1 : val(arg.substr(st + 6));
+      if (!step)
+        throw runtime_error("步长不能为零");
+      while (!loops.empty() && loops.back().start >= pc)
+        loops.pop_back();
+      vars[n] = begin;
+      int end = ends.at(pc);
+      if ((begin - limit) * step > 0) {
+        auto after = code.upper_bound(end);
+        dest = after == code.end() ? 0 : after->first;
+      } else
+        loops.push_back({n, limit, step, pc, dest, end});
+    } else if (op == "NEXT") {
+      if (loops.empty() || loops.back().end != pc)
+        throw runtime_error("循环未开始");
+      auto &l = loops.back();
+      auto &x = vars[l.var];
+      x += l.step;
+      if ((x - l.limit) * l.step <= 0)
+        dest = l.body;
+      else
+        loops.pop_back();
+    } else if (op == "PRINT") {
       output.push_back(arg.size() >= 2 && arg.front() == '"' &&
                                arg.back() == '"'
                            ? arg.substr(1, arg.size() - 2)
@@ -238,7 +321,7 @@ struct Basic {
     } else if (op != "REM")
       throw runtime_error("未知指令");
     pc = dest;
-    running = pc != 0;
+    running = pc != 0 && waiting.empty();
   }
 };
 } // namespace desk

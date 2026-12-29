@@ -11,6 +11,19 @@ struct Progress {
   };
   map<string, Card> cards;
   map<string, Day> days;
+  map<string, map<string, Day>> categories;
+  map<string, int> selfChecks, groups, lapses;
+  string lastAnswer;
+  bool passed = false;
+  void assess(string key, bool known, long long now = time(nullptr)) {
+    auto &v = cards.at(key);
+    ++selfChecks[today()];
+    if (!v.error)
+      v.due = now + (known ? 86400 : 600);
+    else if (!known)
+      v.due = now + 600;
+    save();
+  }
   string path;
   bool failed = false;
   long long last = 0, remainder = 0;
@@ -26,12 +39,27 @@ struct Progress {
     path = p;
     cards.clear();
     days.clear();
+    categories.clear();
+    selfChecks.clear();
+    groups.clear();
+    lapses.clear();
     ifstream f(p);
     string type, key;
     while (f >> type >> quoted(key)) {
       if (type == "D") {
         auto &d = days[key];
         f >> d.attempts >> d.right >> d.seconds;
+      } else if (type == "S") {
+        f >> selfChecks[key];
+      } else if (type == "G") {
+        f >> groups[key];
+      } else if (type == "L") {
+        f >> lapses[key];
+      } else if (type == "T") {
+        string kind;
+        f >> quoted(kind);
+        auto &d = categories[key][kind];
+        f >> d.attempts >> d.right;
       } else if (type == "C") {
         auto &v = cards[key];
         f >> quoted(v.hint) >> v.stage >> v.due >> v.star >> v.error;
@@ -49,6 +77,16 @@ struct Progress {
     for (auto &[k, v] : cards)
       f << "C " << quoted(k) << " " << quoted(v.hint) << " " << v.stage << " "
         << v.due << " " << v.star << " " << v.error << "\n";
+    for (auto &[k, n] : selfChecks)
+      f << "S " << quoted(k) << " " << n << "\n";
+    for (auto &[k, n] : groups)
+      f << "G " << quoted(k) << " " << n << "\n";
+    for (auto &[k, n] : lapses)
+      f << "L " << quoted(k) << " " << n << "\n";
+    for (auto &[date, items] : categories)
+      for (auto &[k, d] : items)
+        f << "T " << quoted(date) << " " << quoted(k) << " " << d.attempts
+          << " " << d.right << "\n";
     f.close();
     failed = !f || rename((path + ".tmp").c_str(), path.c_str());
   }
@@ -72,6 +110,13 @@ struct Progress {
   void answer(string k, string hint, bool correct,
               long long now = time(nullptr)) {
     auto &day = days[today()];
+    lastAnswer = k;
+    passed = correct;
+    auto &sub = categories[today()][k.find('|') == string::npos
+                                        ? "其他"
+                                        : k.substr(0, k.find('|'))];
+    sub.attempts++;
+    sub.right += correct;
     day.attempts++;
     day.right += correct;
     {
@@ -80,10 +125,14 @@ struct Progress {
       static constexpr int intervals[] = {1, 2, 4, 7, 15, 30};
       if (correct) {
         v.stage = clamp(v.stage + 1, 1, 6);
-        v.due = now + 86400LL * intervals[v.stage - 1];
+        auto it = lapses.find(k);
+        int penalty = it == lapses.end() ? 0 : min(3, it->second / 2);
+        v.due =
+            now + 86400LL * max(1, intervals[v.stage - 1] * (4 - penalty) / 4);
         if (v.stage >= 3)
           v.error = false;
       } else {
+        ++lapses[k];
         v.stage = 0;
         v.error = true;
         v.due = now + 600;
