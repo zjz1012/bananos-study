@@ -1,0 +1,178 @@
+#pragma once
+struct Training{
+ enum Mode{Menu,Listen,Repeat,Write,Tone,Typing,Stars,Errors,Due,Stats};
+ Mode mode=Menu;
+ bool active=false,shown=false;
+ int deck=0,pos=0,cn=0,result=0,chosen=0;
+ string entry,feedback,word,hint,reading;
+ vector<string> list;
+ vector<Zone> buttons;
+ Writing pen;
+ PracticeAudio audio;
+ vector<pair<int,int>> single;
+ vector<string> candidates;
+ string names[10]={"强化练习","英文听写","英语跟读","汉字听写","声调检测","中文打字","英文生词本","错题本","到期复习","学习统计"};
+ void init(){
+   if(!single.empty())return;
+   for(int l=1;l<=6;l++)for(int i=0;i<int(chinese.decks[l].size());i++)
+     if(chinese.decks[l][i].chars.size()==1)single.emplace_back(l,i);
+ }
+ auto& lesson(){auto [l,i]=single[cn];return chinese.decks[l][i];}
+ auto& strokes(){return chinese.paths.at(lesson().chars.front());}
+ void open(int d,int p){init();deck=d;pos=p;active=true;mode=Menu;buttons.clear();}
+ void start(Mode m){
+   mode=m;list.clear();buttons.clear();result=0;
+   if(m>=Stars&&m<=Due)for(auto&[k,v]:progress.cards)
+     if(m==Stars?v.star:m==Errors?v.error:v.due<=time(nullptr))list.push_back(k);
+   load();
+ }
+ void load(){
+   audio.clear();entry.clear();feedback.clear();shown=false;word.clear();hint.clear();
+   pen.reset();pen.guide=false;candidates.clear();chosen=0;
+   if(mode==Listen||mode==Repeat){
+     auto&r=dict.entries[dict.decks[deck][pos]];word=string(r.key);hint=string(r.meaning);
+     auto wav=englishWave(word);audio.model.clear();
+     if(wav){
+       for(int i=0;i*double(wav->sample_rate)/11025<wav->num_samples;i++)
+         audio.model.push_back(wav->samples[int(i*double(wav->sample_rate)/11025)]);
+     }
+   }else if(mode>=Write&&mode<=Typing){
+     auto&r=lesson();word=r.word;reading=r.py;hint=r.english;audio.setModel(chinese.file,r.start,r.length);
+   }else if(!list.empty()){word=list[result];hint=progress.cards.at(word).hint;}
+ }
+ void next(){
+   if(mode<=Repeat)pos=(pos+1)%dict.decks[deck].size();
+   else if(mode<=Typing)cn=(cn+1)%single.size();
+   else if(!list.empty())result=(result+1)%list.size();
+   load();
+ }
+ int writingScore(){
+   auto&s=strokes();if(pen.ink.empty())return 0;
+   double error=0;
+   for(size_t i=0;i<min(s.size(),pen.ink.size());i++){
+     auto&a=s[i];auto&b=pen.ink[i];double x=lengthOf(a),y=lengthOf(b);
+     for(int j=0;j<=12;j++)error+=min(1.,distanceOf(along(a,x*j/12),along(b,y*j/12))/230.)/13;
+   }
+   return clamp(int(round(100*(min(s.size(),pen.ink.size())-error)/max(s.size(),pen.ink.size()))),0,100);
+ }
+ static int tone(const Contour& trace){
+   vector<float> v;for(auto f:trace)if(f>0)v.push_back(12*log2(f));
+   if(v.size()<15)return 0;
+   auto median=[&](int part){
+     vector<float> a(v.begin()+v.size()*part/3,v.begin()+v.size()*(part+1)/3);
+     sort(a.begin(),a.end());return a[a.size()/2];};
+   float a=median(0),b=median(1),c=median(2);
+   if(a-b>1&&c-b>1)return 3;
+   if(c-a>1.6)return 2;
+   if(a-c>1.6)return 4;
+   return 1;
+ }
+ void findChars(){
+   candidates.clear();chosen=0;if(entry.empty())return;
+   for(auto&r:hanzi.rows){
+     if(r.kind!="字")break;
+     string key;for(char ch:r.num)if(isalpha((unsigned char)ch))key+=ch;
+     if(key==entry&&find(candidates.begin(),candidates.end(),r.word)==candidates.end())candidates.emplace_back(r.word);
+   }
+   if(entry==lesson().plain&&find(candidates.begin(),candidates.end(),word)==candidates.end())candidates.push_back(word);
+ }
+ void mark(bool correct){
+   progress.answer(word,mode>=Write&&mode<=Typing?reading+" "+hint:hint,correct);
+   shown=true;feedback=correct?"答对了":"再练一次";
+ }
+ void act(string k){
+   if(k=="返回"){audio.clear();buttons.clear();if(mode==Menu)active=false;else mode=Menu;return;}
+   if(mode==Menu){for(int i=1;i<=9;i++)if(k==names[i])start(Mode(i));return;}
+   if(audio.mic&&k!="停止"&&k!="录音")return;
+   if(audio.player.valid())return;
+   if(k=="下一个"){next();return;}
+   if(k=="重试"){load();return;}
+   if(k=="示范"){audio.play(false);return;}
+   if(k=="回放"){audio.play(true);return;}
+   if(k=="对比"){audio.play(false,true);return;}
+   if(k=="录音"||k=="停止"){audio.record();return;}
+   if(k=="收藏"||k=="移除"){progress.star(word,hint);feedback=progress.cards.count(word)&&progress.cards.at(word).star?"已收藏":"已移除";return;}
+   if(k=="撤销"&&!shown&&!pen.ink.empty()){pen.ink.pop_back();return;}
+   if(k=="清空"){pen.reset();shown=false;feedback.clear();return;}
+   if(k=="翻面"){shown=!shown;return;}
+   if(k=="下一组"){if(!candidates.empty())chosen=(chosen+5>=int(candidates.size())?0:chosen+5);return;}
+   if(k=="记得"||k=="忘了"){
+      progress.answer(word,hint,k=="记得");
+      list.erase(list.begin()+result);if(result>=int(list.size()))result=0;load();return;
+   }
+   if(shown)return;
+   if(mode==Typing&&k.size()>2&&find(candidates.begin(),candidates.end(),k)!=candidates.end()){mark(k==word);return;}
+   if(k=="提交"){
+     if(mode==Write&&!pen.ink.empty()){
+       int n=writingScore();mark(n>=70&&strokes().size()==pen.ink.size());feedback="SCORE  "+to_string(n)+" / 100";
+     }else if(mode==Listen&&!entry.empty())mark(entry==word);
+     return;
+   }
+   if(k=="删除"){if(!entry.empty())entry.pop_back();}
+   else if(k.size()==1&&entry.size()<20)entry+=k;
+   if(mode==Typing)findChars();
+ }
+ void touch(int x,int y,bool up){
+   if(mode==Write&&!shown){
+     if(!up){pen.point(x,y);return;}
+     if(!pen.pen.empty()){pen.point(x,y);if(pen.ink.size()<48)pen.ink.push_back(move(pen.pen));pen.pen.clear();return;}
+   }
+   if(up)for(auto&z:buttons)if(x>=z.x&&y>=z.y&&x<z.x+z.w&&y<z.y+z.h){act(z.action);return;}
+ }
+ void render(Canvas&t,Canvas&c){
+   drawBase(t);drawBase(c);buttons.clear();auto accent=gLight?gAccent.dark:gAccent.band;
+   auto line=[&](string s,int y,int n,uint32_t color){label(t,wrap(s, max(1,515/n)).empty()?"":wrap(s,515/n)[0],320,y,n,color);};
+   auto btn=[&](string k,int x,int y,int w,int h,bool hi=false){
+     c.box(x,y,w,h,cardStyle(hi));label(c,k,x+w/2,y+h/2-12,24,hi?accent:C_INK);buttons.push_back({x,y,w,h,k});};
+   t.text("BANANA / STUDY",24,22,25,accent,true);label(t,names[mode],531,23,23,C_INK);
+   t.box(20,65,600,390,sheetStyle());t.box(36,82,568,350,cardStyle(false));
+   label(c,names[mode],320,20,27,C_INK);
+   if(mode==Menu||mode==Stats){
+     auto d=progress.days[progress.today()];int due=0,bad=0;
+     for(auto&[k,v]:progress.cards){due+=v.due<=time(nullptr);bad+=v.error;}
+     line("今日学习",110,32,accent);line(progress.today(),158,21,C_MUTED);
+     line(to_string(d.right)+" / "+to_string(d.attempts)+"   "+to_string(d.attempts?100*d.right/d.attempts:0)+"%",205,34,C_INK);
+     line("答对数 / 提交数     正确率",251,20,C_MUTED);
+     line("到期 "+to_string(due)+"    错题 "+to_string(bad),302,26,accent);
+     line(progress.failed?"保存失败": "活跃时间 "+to_string(d.seconds/60)+" 分钟",365,22,C_INK);
+     if(mode==Menu)for(int i=0;i<9;i++)btn(names[i+1],21+201*(i%3),68+104*(i/3),191,92,i==7);
+     else{int y=69;for(auto it=progress.days.rbegin();it!=progress.days.rend()&&y<370;++it,y+=45){
+       auto&v=it->second;c.text(it->first+"    "+to_string(v.right)+" / "+to_string(v.attempts)+"    "+to_string(v.seconds/60)+" min",320,y,23,C_INK,true,1);}}
+     btn("返回",22,390,594,66);return;
+   }
+   if(mode>=Stars){
+     if(list.empty()){line("暂无待练条目",225,30,C_INK);btn("返回",25,385,590,66);return;}
+     line(word,142,36,accent);line(shown?hint:"回想答案后翻面",227,23,C_INK);
+     line(feedback,295,22,accent);line(to_string(result+1)+" / "+to_string(list.size()),364,23,C_MUTED);
+     btn("翻面",22,75,594,90,true);btn("忘了",22,180,288,82);btn("记得",326,180,290,82,true);
+     if(mode==Stars)btn("移除",22,275,288,82);
+     btn("下一个",326,275,290,82);btn("返回",22,377,594,76);return;
+   }
+   if(mode==Repeat||mode==Tone){
+      line(word,116,44,accent);line(mode==Tone?reading:hint,188,25,C_INK);
+      if(mode==Tone){
+        int n=tone(audio.user);int expected=lesson().tones[0]-'0';
+        line(n?"检测 "+to_string(n)+" 声   目标 "+to_string(expected)+" 声":"请录制单个音节",247,24,accent);
+        line(expected==5?"轻声不判定":!n?"仅供声调参考":n==expected?"走势相符":"建议再听示范",300,22,C_INK);
+      }else line(feedback,270,24,accent);
+      line(audio.status,364,19,C_MUTED);
+      vector<string> a={"示范",audio.mic?"停止":"录音","回放","对比",mode==Repeat?"收藏":"重试","下一个"};
+      for(int i=0;i<6;i++)btn(a[i],22+303*(i%2),75+100*(i/2),290,88,i==1);
+      btn("返回",22,385,594,68);return;
+   }
+   if(mode==Write){
+     line(shown?word:"听音写字",120,48,accent);line(shown?reading:hint,205,24,C_INK);
+     line(feedback,270,29,accent);line(audio.status,365,20,C_MUTED);
+     pen.render(c,{},accent);string k[]={"示范","撤销","清空","提交","下一个","返回"};
+     for(int i=0;i<6;i++)btn(k[i],416,68+i*65,198,57,i==3);return;
+   }
+   line(mode==Typing||shown?word:"听音拼写",121,41,accent);
+   line(entry+"_",202,26,C_INK);line(feedback,264,22,accent);
+   line(mode==Typing?"输入全拼后点选汉字":shown?hint:audio.status,337,20,C_MUTED);
+   string keys[]={"qwertyuiop","asdfghjkl","zxcvbnm"};
+   for(int i=0;i<3;i++){int x=320-int(keys[i].size())*30;for(char ch:keys[i]){btn(string(1,ch),x+3,70+i*76,54,69);x+=60;}}
+   if(mode==Typing){for(int i=0;i<5&&chosen+i<int(candidates.size());i++)btn(candidates[chosen+i],22+99*i,304,92,66,true);btn("下一组",518,304,100,66);}
+   else {btn("示范",22,304,188,66);btn("收藏",224,304,188,66);btn("提交",425,304,188,66,true);}
+   string bottom[]={"返回","删除","重试","下一个"};for(int i=0;i<4;i++)btn(bottom[i],22+151*i,386,141,68);
+ }
+} training;

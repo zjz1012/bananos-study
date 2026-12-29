@@ -56,8 +56,12 @@ struct Zone {
   int x, y, w, h;
   string action;
 };
+#include <iomanip>
+#include "progress.h"
+
 #include "hanzi.h"
 #include "mandarin.h"
+#include "training.h"
 struct App {
   bool quit = false, flip = false;
   int mode = -1, sel = 0, pos = 6, score = 0, total = 0, a = 8, b = 7, op = 0;
@@ -163,6 +167,10 @@ struct App {
       zones.clear();
       return;
     }
+    if(k=="收藏"&&mode==1){
+      progress.star(target(),string(card().meaning));
+      msg=progress.cards.count(target())&&progress.cards[target()].star?"已收藏":"已移除";return;
+    }
     if (k == "发音") {
       pronounce();
       return;
@@ -236,6 +244,8 @@ struct App {
       total++;
       string expected =
           mode == 3 ? to_string(answer()) : target().substr(spell ? prefix : 0);
+      if(mode==3)progress.answer(to_string(a)+" "+string(1,"+-x"[op])+" "+to_string(b),expected,input==expected);
+      else progress.answer(target(),string(card().meaning),input==expected);
       if (input == expected) {
         bool audioOK = !spell || speak(string(card().word), false);
         score++;
@@ -257,6 +267,14 @@ struct App {
     }
   }
   void onKey(Key k) {
+    if(training.active){
+      if(k==Key::B)training.act("返回");
+      if(k==Key::Y&&training.mode>=Training::Listen&&training.mode<=Training::Tone)training.act("示范");
+      if(k==Key::A&&training.mode==Training::Menu)training.start(Training::Listen);
+      else if(k==Key::A)training.act("提交");
+      return;
+    }
+    if(k==Key::R&&mode<0&&!chinese.active&&!hanzi.active){training.open(deck,saved[deck]);return;}
     if (hanzi.active) {
       hanzi.onKey(k);
       return;
@@ -312,6 +330,8 @@ struct App {
       act("确认");
   }
   void onTouch(int x, int y) {
+    if(training.active){training.touch(x,y,true);return;}
+    if(!chinese.active&&!hanzi.active&&mode<0&&x>=405&&y>=10&&y<70){training.open(deck,saved[deck]);return;}
     if (hanzi.active) {
       hanzi.touch(x, y);
       return;
@@ -334,6 +354,7 @@ struct App {
       }
   }
   void render(Canvas &t, Canvas &c) {
+    if(training.active){training.render(t,c);return;}
     if (hanzi.active) {
       hanzi.render(t, c);
       return;
@@ -427,7 +448,10 @@ struct App {
       label(c, levels[deck], 100, 24, 27, accent);
       label(c, spell ? "补全拼写" : "单词复习", 320, 24, 26, C_INK);
     } else
-      label(c, mode < 0 ? "选择学习项目" : titles[m], 320, 26, 28, C_INK);
+      if(mode<0){
+        label(c,"选择学习项目",174,26,26,C_INK);
+        c.box(405,12,210,53,cardStyle(true));label(c,"R 强化练习",510,25,23,accent);
+      }else label(c,titles[m],320,26,28,C_INK);
     if (!msg.empty() && mode >= 0 && mode != 3 && !spell)
       label(c, msg, 526, 27, 19, C_MUTED);
     if (mode < 0) {
@@ -456,8 +480,8 @@ struct App {
       btn(328, 178, 288, 88, "发音");
       btn(24, 279, 288, 80, "上一个");
       btn(328, 279, 288, 80, "下一个");
-      btn(24, 374, 288, 78, "返回");
-      btn(328, 374, 288, 78, "释义");
+      btn(24,374,181,78,"返回");btn(216,374,182,78,"收藏");
+      btn(410,374,206,78,"释义");
       return;
     }
     vector<string> rows =
@@ -599,9 +623,11 @@ int main(int argc, char **argv) {
       app.onKey(Key::B);
       app.onKey(Key::B);
       assert(app.quit);
+#include "training_test.inc"
     }
     return 0;
   }
+  progress.load((dir/"learning-v2.txt").string());
   app.restore((dir / "progress.txt").string());
   const char *connector = getenv("BANANA_TOP");
   signal(SIGINT, onSignal);
@@ -631,6 +657,7 @@ int main(int argc, char **argv) {
 
   bool dirty = true;
   while (!gQuit && !app.quit) {
+    if(training.active&&training.audio.tick())dirty=true;
     if ((chinese.active || hanzi.active) &&
         (chinese.sound.tick() || chinese.pad.animation || hanzi.pad.animation))
       dirty = true;
@@ -644,7 +671,7 @@ int main(int argc, char **argv) {
     std::vector<struct pollfd> pfds;
     for (int fd : fds)
       pfds.push_back({fd, POLLIN, 0});
-    int rc = poll(pfds.data(), pfds.size(),
+    int rc = poll(pfds.data(), pfds.size(),training.audio.busy()?25:
                   (chinese.active || hanzi.active) &&
                           (chinese.sound.busy() || chinese.pad.animation ||
                            hanzi.pad.animation)
@@ -663,6 +690,7 @@ int main(int argc, char **argv) {
         continue;
       in.read(fds[i], [&](const InputEvent &ev) {
         if (ev.type == InputEvent::TOUCH_POINT) {
+          if(training.active){training.touch(lround(ev.x/sc),lround(ev.y/sc),false);dirty=true;return;}
           if (hanzi.point(lround(ev.x / sc), lround(ev.y / sc)))
             dirty = true;
           if (chinese.active && chinese.page == Mandarin::Write) {
@@ -671,6 +699,7 @@ int main(int argc, char **argv) {
           }
           return;
         }
+        if(ev.type==InputEvent::TOUCH_UP||ev.type==InputEvent::PRESS)progress.interact();
         if (ev.type == InputEvent::TOUCH_UP)
           app.onTouch((int)std::lround(ev.x / sc), (int)std::lround(ev.y / sc));
         else if (ev.type == InputEvent::PRESS)
@@ -679,5 +708,6 @@ int main(int argc, char **argv) {
       });
     }
   }
+  progress.save();
   return 0;
 }
