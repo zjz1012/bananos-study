@@ -3,18 +3,18 @@
 #include <flite/flite.h>
 #include <memory>
 extern "C" cst_voice *register_cmu_us_slt(const char *);
-using Wave=std::unique_ptr<cst_wave, decltype(&delete_wave)>;
-static Wave englishWave(const std::string &text){
+using Wave = std::unique_ptr<cst_wave, decltype(&delete_wave)>;
+static Wave englishWave(const std::string &text) {
   static cst_voice *voice = [] {
     flite_init();
     return register_cmu_us_slt(nullptr);
   }();
   if (!voice || text.empty() || text.size() > 128)
     return Wave(nullptr, delete_wave);
-  return Wave(
-      flite_text_to_wave(text.c_str(), voice), delete_wave);
+  return Wave(flite_text_to_wave(text.c_str(), voice), delete_wave);
 }
-static bool speak(const std::string &text, bool test){auto wav=englishWave(text);
+static bool speak(const std::string &text, bool test) {
+  auto wav = englishWave(text);
   if (!wav || wav->num_samples < 100 || wav->num_channels != 1)
     return false;
   if (test)

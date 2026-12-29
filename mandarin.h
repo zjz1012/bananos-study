@@ -269,6 +269,10 @@ struct Mandarin {
         feedback.clear();
       }
       if (key == "Check") {
+        if (entry.empty() || feedback == "Correct!")
+          return;
+        progress.answer(word().word, word().py + " " + word().english,
+                        entry == target);
         feedback = entry == target ? "Correct!" : "Try again";
         if (entry != target)
           entry.clear();

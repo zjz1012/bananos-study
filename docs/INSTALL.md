@@ -20,7 +20,7 @@ run = /data/store/apps/study/banana-study %ROM%
 
 ## 升级与卸载
 
-- **升级**：先备份 `store/apps/study/` 下的 `progress.txt`、`mandarin-progress.txt` 和 `hanzi-notebook.txt`（如果存在），再合并复制新版应用目录，覆盖同名程序和资源。保留上述学习记录，无需重复追加配置。
+- **升级**：先备份 `store/apps/study/` 下的 `progress.txt`、`mandarin-progress.txt`、`hanzi-notebook.txt` 和 `learning-v2.txt`（如果存在），再合并复制新版应用目录，覆盖同名程序和资源。保留上述学习记录，无需重复追加配置。
 - **卸载**：备份学习记录后移除 `store/apps/study/`，仅删除 `banana/systems.conf` 中的 `[study]` 段，保留其他机种配置，重启掌机。
 
 ## 常见问题

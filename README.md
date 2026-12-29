@@ -23,7 +23,7 @@
 
 **[下载最新版安装包 banana-study.zip](https://github.com/zjz1012/bananos-study/releases/latest/download/banana-study.zip)** · [安装、升级和卸载说明](https://github.com/zjz1012/bananos-study/releases/latest) · [SHA-256 校验文件](https://github.com/zjz1012/bananos-study/releases/latest/download/SHA256SUMS.txt)
 
-下载后解压，将 `store/apps/study` 复制到系统卡数据分区的 `store/apps/`。首次安装将包内 `systems.conf.example` 的内容追加到卡上的 `banana/systems.conf`，保留原配置。重启后从「学习中心」打开 Study。升级前请备份 `progress.txt`、`mandarin-progress.txt` 和 `hanzi-notebook.txt`。
+下载后解压，将 `store/apps/study` 复制到系统卡数据分区的 `store/apps/`。首次安装将包内 `systems.conf.example` 的内容追加到卡上的 `banana/systems.conf`，保留原配置。重启后从「学习中心」打开 Study。升级前请备份 `progress.txt`、`mandarin-progress.txt`、`hanzi-notebook.txt` 和 `learning-v2.txt`。
 
 完整安装步骤、配置示例和故障排查见 [安装指南](docs/INSTALL.md)。[Study ARM64](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml) 中的 `study-preview` 提供截图和语音样本。QEMU 使用虚拟音频设备，硬件兼容性以真机为准。
 
@@ -66,3 +66,15 @@ PATH=/usr/bin:$PATH sh build.sh
 ```
 
 输出为 `out/banana-study.zip` 和 `out/preview/`。首次构建需要联网获取校验过的词库及模型。应用运行时无需联网。各词典、字形和口语数据的许可及来源见安装包内的 LICENSE 和 NOTICE 文件。
+
+## v0.2.0 强化练习
+
+首页右上角点「强化练习」或按 R 进入，B 返回。该版本开发包从对应分支的 Study ARM64 构建下载。升级前请保留原有学习记录及新增的 `learning-v2.txt`。
+
+- **英文听写与跟读**沿用「单词复习」选择的词库和起始位置。点示范听音，听写后提交可看答案，跟读可录制最长 6 秒、回放或对比。录音仅留在内存，切题即清除。
+- **汉字听写**从单字学习卡出题。点示范听读音，按笔顺在下屏书写，提交后查看参考字和轨迹分数。按笔画顺序对比等距采样点，笔数一致且达到 70 分算通过。该分数只反映与参考轨迹的接近程度。
+- **声调检测**录制单音节，按有效音高前、中、后三段的中位数估测四声。轻声及有效帧不足时不判定。结果供观察音调走势，不评价音素和整句发音。
+- **中文打字**照着上屏的单字输入不带声调的全拼（ü 用 v），点击候选提交，点下一组翻页。
+- **生词与错题**可在单词复习、听写及跟读页收藏。听写、拼写、打字、拼音、声调数字题和口算答错后记入错题本。点翻面核对，再选「记得」或「忘了」。
+- **间隔复习**新增收藏立即可复习，答错后 10 分钟重试。答对后按 1、2、4、7、15、30 天安排下一次，之后保持 30 天。连续三次答对后移出错题本。请确保设备时钟正确。
+- **统计**按设备本地日期记录提交数、答对数和活跃时间。相邻操作超过 60 秒的空档不计时。录音和播放不计入答题准确率。

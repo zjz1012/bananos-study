@@ -90,7 +90,7 @@ struct PracticeAudio {
     }
     status = compare ? "Playing model, then you"
              : own   ? "Playing your take"
-                     : "Playing Mandarin";
+                     : "Playing example";
     player = std::async(std::launch::async, [this, own, compare] {
       if (!own && !playPCM(model, 11025))
         return false;
