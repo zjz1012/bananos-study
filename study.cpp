@@ -649,8 +649,11 @@ int main(int argc, char **argv) {
     dir = filesystem::absolute(argv[0]).parent_path();
   auto cwd = filesystem::current_path();
   filesystem::current_path(dir);
-  if (!toolbox.load(dir, argc > 1 && string(argv[1]) == "--test" ? cwd : dir) ||
-      !dict.load() ||
+  bool testing = argc > 1 && string(argv[1]) == "--test";
+  auto storage = testing ? cwd / ("test-notes-" + to_string(getpid())) : dir;
+  if (testing && !filesystem::create_directory(storage))
+    return 1;
+  if (!toolbox.load(dir, storage) || !dict.load() ||
       !chinese.load(dir, argc > 1 && string(argv[1]) == "--test") ||
       !hanzi.load(dir, argc > 1 && string(argv[1]) == "--test")) {
     fprintf(stderr, "Missing study resources\n");
@@ -759,6 +762,9 @@ int main(int argc, char **argv) {
 #include "training_test.inc"
 #include "toolbox_test.inc"
     }
+    filesystem::remove(storage / "note-0.txt");
+    filesystem::remove(storage / "learn.bas");
+    filesystem::remove(storage);
     return 0;
   }
   progress.load((dir / "learning-v2.txt").string());

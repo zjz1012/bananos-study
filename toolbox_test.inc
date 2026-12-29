@@ -39,7 +39,12 @@
   d.act("检索");
   assert(!d.hits.empty());
   shot("saying");
-  assert(hanzi.simpleGloss.count("水"));
+  assert(hanzi.simpleGloss.count("水") && hanzi.wikiGloss.size() > 30000);
+  d.open(Toolbox::Saying);
+  d.act("搜索");
+  d.put("竹篮");
+  d.act("检索");
+  assert(d.hits.size() == 1);
   d.open(Toolbox::Notes);
   d.act("新建");
   d.act("s");
@@ -61,6 +66,10 @@
   d.act("确认删除");
   assert(d.notes[d.slot].empty());
   d.open(Toolbox::Program);
+  d.act("示例");
+  d.act("讲解");
+  shot("basic-help");
+  d.act("返回");
   d.input = d.examples[1];
   d.cursor = d.input.size();
   d.act("运行");
@@ -68,6 +77,17 @@
   }
   assert(d.basic.output.back() == "25");
   shot("basic");
+  for (int i = 0; i < 4; i++) {
+    d.input = d.examples[i];
+    d.act("运行");
+    for (int j = 0; j < 100 && d.tick(); j++) {
+    }
+    assert(!d.basic.running && !d.basic.output.empty());
+  }
+  assert(d.basic.output.back() == "55");
+  d.act("保存");
+  Toolbox check;
+  assert(check.load(dir, d.folder) && check.source == d.input);
   d.input = "10 GOTO 10";
   d.act("运行");
   assert(d.basic.running);

@@ -3,8 +3,8 @@
 struct Toolbox {
   enum Page { Home, Calc, Units, Poem, Saying, Notes, Editor, Program, Search };
   Page page = Home, library = Poem;
-  bool active = false, deg = true, hidden = false, confirm = false,
-       dirty = false;
+  bool guide = false, active = false, deg = true, hidden = false,
+       confirm = false, dirty = false;
   vector<Zone> buttons;
   struct Text {
     string title, author, body;
@@ -88,6 +88,7 @@ struct Toolbox {
     candidates.clear();
   }
   void open(Page p) {
+    guide = false;
     page = p;
     buttons.clear();
     input.clear();
@@ -177,14 +178,29 @@ struct Toolbox {
       }
       return;
     }
+    if (page == Program && k == "讲解") {
+      guide = true;
+      return;
+    }
+    if (guide) {
+      guide = false;
+      return;
+    }
+    if (page == Program && k != "示例")
+      confirm = false;
     if (k == "返回") {
       if (page == Home) {
         active = false;
         return;
       }
-      if ((page == Program || page == Editor) && dirty &&
-          !save(page == Program ? -1 : slot, input))
+      if (page == Editor && dirty && !save(slot, input))
         return;
+      if (page == Program && dirty) {
+        if (status != "再按返回放弃修改") {
+          status = "再按返回放弃修改";
+          return;
+        }
+      }
       if (page == Search) {
         page = library;
         buttons.clear();
@@ -242,6 +258,8 @@ struct Toolbox {
               int(hits.size());
       return;
     }
+    if (page == Program && k != "运行" && k != "保存" && k != "示例")
+      basic = {};
     if (k == "删除") {
       if (!py.empty()) {
         py.pop_back();
@@ -326,7 +344,8 @@ struct Toolbox {
         status = "再点示例替换当前内容";
         return;
       }
-      input = examples[++example % examples.size()];
+      example = (example + 1) % examples.size();
+      input = examples[example];
       cursor = input.size();
       dirty = true;
       confirm = false;
@@ -421,6 +440,21 @@ struct Toolbox {
                                  : "BASIC")
               : titles[page],
           320, 18, 24, gold);
+    if (guide) {
+      const string help[][4] = {
+          {"输出文字", "每行开头先写行号", "PRINT 显示引号中的内容",
+           "把 HELLO 改为自己的名字"},
+          {"循环求平方", "LET 给变量赋值", "IF 条件成立就跳转到指定行",
+           "把上限改为 11，观察平方数"},
+          {"使用函数", "SIN 的参数是角度", "SQRT 求非负数的平方根",
+           "试算 90 度和 144 的平方根"},
+          {"累加求和", "S 保存目前的和，I 是加数", "条件不成立就继续向下执行",
+           "把 11 改成 101，求和到一百"}};
+      for (int i = 0; i < 4; i++)
+        line(help[example][i], 120 + i * 72, i ? 22 : 32, !i);
+      row({"返回"}, 152, 142, 0);
+      return;
+    }
     if (page == Home) {
       line("学习工具", 143, 44, true);
       line("计算与换算", 229, 25);
@@ -446,10 +480,10 @@ struct Toolbox {
       line(status, 327, 25, true);
       if (calc) {
         row({"SIN(", "COS(", "TAN(", "SQRT(", "LOG(", "LN("}, 58, 57);
-        row({"PI", "(", ")", "^", deg ? "DEG" : "RAD", "删除"}, 124, 57);
+        row({"PI", "(", ")", "ABS(", deg ? "DEG" : "RAD", "00"}, 124, 57);
       } else {
         row({"类别", "原单位", "目标", "互换"}, 58, 57);
-        row({"(", "清空", ")", "删除"}, 124, 57);
+        row({"(", "00", ")", "PI"}, 124, 57);
       }
       row({"7", "8", "9", "/", "清空"}, 190, 57);
       row({"4", "5", "6", "*", "删除"}, 256, 57);
@@ -493,7 +527,9 @@ struct Toolbox {
     }
     if (page == Notes) {
       line("笔记 " + to_string(slot + 1), 110, 29, true);
-      auto v = wrap(notes[slot].empty() ? "空白笔记" : notes[slot], 21);
+      string preview = notes[slot];
+      replace(preview.begin(), preview.end(), '\n', ' ');
+      auto v = wrap(preview.empty() ? "空白笔记" : preview, 21);
       for (int i = 0; i < min(5, int(v.size())); i++)
         line(v[i], 170 + i * 36, 24);
       line(status, 370, 21, true);
@@ -542,7 +578,7 @@ struct Toolbox {
       v.push_back("换页");
       row(v, 54, 53, 0);
     } else if (prog)
-      row({"示例", "运行", "保存", "清空"}, 54, 53, 1);
+      row({"示例", "讲解", "保存", "清空"}, 54, 53, 1);
     else
       row({"清空", page == Search ? "检索" : "保存"}, 54, 53, 1);
     if (keyboard == 3) {

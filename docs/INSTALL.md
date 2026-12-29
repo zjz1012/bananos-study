@@ -20,7 +20,7 @@ run = /data/store/apps/study/banana-study %ROM%
 
 ## 升级与卸载
 
-- **升级**：先备份 `store/apps/study/` 下的 `progress.txt`、`mandarin-progress.txt`、`hanzi-notebook.txt` 和 `learning-v2.txt`（如果存在），再合并复制新版应用目录，覆盖同名程序和资源。保留上述学习记录，无需重复追加配置。
+- **升级**：先备份 `store/apps/study/` 下的 `progress.txt`、`mandarin-progress.txt`、`hanzi-notebook.txt`、`learning-v2.txt`、`note-*.txt` 和 `learn.bas`（如果存在），再合并复制新版应用目录，覆盖同名程序和资源。保留上述学习记录，无需重复追加配置。
 - **卸载**：备份学习记录后移除 `store/apps/study/`，仅删除 `banana/systems.conf` 中的 `[study]` 段，保留其他机种配置，重启掌机。
 
 ## 常见问题
@@ -29,9 +29,20 @@ run = /data/store/apps/study/banana-study %ROM%
 - **启动后立即返回**：确认整个应用文件夹已复制完整。若使用支持 Unix 权限的文件系统，可在掌机终端执行 `chmod +x /data/store/apps/study/banana-study`。
 - **录音不可用**：检查设备是否提供可用的麦克风输入。跟读录音仅保留在内存中。
 
-## v0.3.0 开发版体验
+## v0.3.0 使用方法
 
-从 [开发分支构建记录](https://github.com/zjz1012/bananos-study/actions/workflows/study.yml?query=branch%3Afeature%2Fv0.3.0) 选择通过的构建，登录 GitHub 下载 `study-arm64`。解开外层压缩包后，按本文步骤安装里面的 `banana-study.zip`。从 v0.2.0 升级沿用现有进度格式。
+从 [v0.3.0 发布页](https://github.com/zjz1012/bananos-study/releases/tag/v0.3.0) 下载 `banana-study.zip`，不要下载源码压缩包。从旧版升级请先备份整个应用目录。新版本按题型保存复习进度，旧记录可继续翻卡。
+
+### 学习工具
+
+首页按 SELECT 或点下屏左上角。B 返回。工具输入用下屏触摸键盘。
+
+- 计算器点 SIN 等函数会插入左括号，输完参数后补右括号。DEG 表示角度，RAD 表示弧度。换算时依次点类别、原单位、目标，输入数值再点换算。互换只交换单位。
+- 古诗词和歇后语点「搜索」，用拼音逐字选候选，再点「检索」。可输入作者、诗句、题名或歇后语任一半。点「全部」退出筛选。「遮挡」隐藏诗句或下半句。
+- 笔记点编号预览，点编辑或新建。输入拼音后点候选，换页查看更多，用键盘键切换大写英文、数字和标点。每条最多 4096 字节。保存或返回编辑页上一级时写入。删除须再次点确认。笔记为本地明文文件。
+- BASIC 点示例切换课程，点讲解看目标。键盘可切换关键字、字母、数字和符号。每行以 1 到 9999 的唯一行号开头，按行号从小到大执行。支持 PRINT、LET、IF … THEN 行号、GOTO、REM、END、STOP，变量用单个大写字母，条件可用 <、>、=。运行后上屏显示最近四条输出，循环时可点停止或按 B。程序最多 4096 字节，表达式最多 180 字节。点保存覆盖本地唯一的 learn.bas，退出前请保存。此教学子集不读取外部文件。
+
+### 强化练习
 
 首页按 R 打开「强化练习」。
 

@@ -162,12 +162,22 @@ struct Training {
     for (size_t i = 0; i < min(s.size(), pen.ink.size()); i++) {
       auto &a = s[i];
       auto &b = pen.ink[i];
+      if (b.size() < 2) {
+        error += 1;
+        continue;
+      }
       double x = lengthOf(a), y = lengthOf(b);
+      double track = 0;
       for (int j = 0; j <= 12; j++)
-        error +=
+        track +=
             min(1.,
                 distanceOf(along(a, x * j / 12), along(b, y * j / 12)) / 230.) /
             13;
+      double endpoints = min(1., (distanceOf(a.front(), b.front()) +
+                                  distanceOf(a.back(), b.back())) /
+                                     360.);
+      double lengthError = abs(x - y) / max(1., max(x, y));
+      error += .65 * track + .20 * endpoints + .15 * lengthError;
     }
     return clamp(int(round(100 * (min(s.size(), pen.ink.size()) - error) /
                            max(s.size(), pen.ink.size()))),
@@ -187,6 +197,14 @@ struct Training {
       return a[a.size() / 2];
     };
     float a = median(0), b = median(1), c = median(2);
+    // Octave jumps and unstable pitch are not reliable tone observations.
+    if (max({a, b, c}) - min({a, b, c}) > 11)
+      return 0;
+    int unstable = 0;
+    for (size_t i = 1; i < v.size(); i++)
+      unstable += abs(v[i] - v[i - 1]) > 6;
+    if (unstable * 5 > int(v.size()))
+      return 0;
     if (a - b > 1 && c - b > 1)
       return 3;
     if (c - a > 1.6)
