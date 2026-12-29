@@ -473,7 +473,12 @@ struct Training {
       line(shown || pen.guide ? word : "听音写字", 120, 48, accent);
       line(shown || pen.guide ? reading : hint, 205, 24, C_INK);
       line(feedback, 270, 29, accent);
-      line(audio.status, 365, 20, C_MUTED);
+      line(pen.animation ? "观察笔画顺序"
+           : pen.guide ? "从亮点起笔，沿线跟写"
+           : shown ? "点跟写练习，点重试再听写"
+           : audio.status == "Listen, then record your voice" ? "点示范听音，在下屏写字"
+           : audio.status,
+           365, 20, C_MUTED);
       if (pen.guide)
         line("已写 " + to_string(pen.ink.size()) + " / " +
                  to_string(strokes().size()) + " 笔",
